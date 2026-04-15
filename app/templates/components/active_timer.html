@@ -1,0 +1,43 @@
+{% if active %}
+<div
+  x-data="activeTimer('{{ active.start_time }}')"
+  class="flex items-center gap-4"
+>
+  <span class="dot pulse" style="background: var(--red);"></span>
+  <span class="label fg-secondary">REC</span>
+  <span class="mono text-sm fg-display" x-text="elapsed">00:00:00</span>
+  <span class="label fg-disabled">·</span>
+  <span class="mono text-xs fg-primary">{{ active.task }}</span>
+  {% if active.project_name is defined %}
+  <a href="/projects/{{ active.project_id }}" class="label fg-disabled link">{{ active.project_name }}</a>
+  {% endif %}
+  <button @click="stopSession()" class="btn-ghost">STOP</button>
+</div>
+<script>
+function activeTimer(startIso) {
+  return {
+    elapsed: '00:00:00',
+    init() {
+      const start = new Date(startIso + 'Z');
+      const tick = () => {
+        const delta = Math.max(0, (Date.now() - start.getTime()) / 1000);
+        const h = String(Math.floor(delta / 3600)).padStart(2, '0');
+        const m = String(Math.floor((delta % 3600) / 60)).padStart(2, '0');
+        const s = String(Math.floor(delta % 60)).padStart(2, '0');
+        this.elapsed = `${h}:${m}:${s}`;
+      };
+      tick();
+      setInterval(tick, 1000);
+    },
+    async stopSession() {
+      const res = await fetch('/api/entries/active/stop', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({}),
+      });
+      if (res.ok) window.location.reload();
+    },
+  };
+}
+</script>
+{% endif %}

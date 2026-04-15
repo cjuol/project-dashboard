@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Project Dashboard{% endblock %}
+
+{% block header_right %}
+{% include "components/active_timer.html" %}
+{% endblock %}
+
+{% block content %}
+<section class="grid grid-cols-12 gap-8 items-end mb-24">
+  <div class="col-span-12 md:col-span-7">
+    <div class="label mb-6">Today</div>
+    <div class="display text-[120px] leading-none fg-display tracking-tight">{{ today_minutes | hours }}</div>
+  </div>
+
+  <div class="col-span-12 md:col-span-5 space-y-6">
+    <div class="flex items-baseline justify-between divider-b pb-3">
+      <span class="label">Week</span>
+      <span class="mono text-lg fg-display">{{ week_minutes | hours }}</span>
+    </div>
+    <div class="flex items-baseline justify-between divider-b pb-3">
+      <span class="label">Month</span>
+      <span class="mono text-lg fg-display">{{ month_minutes | hours }}</span>
+    </div>
+    <div class="flex items-baseline justify-between">
+      <span class="label">Projects</span>
+      <span class="mono text-lg">
+        <span class="fg-display">{{ active_projects }}</span>
+        <span class="fg-disabled">/ {{ total_projects }}</span>
+      </span>
+    </div>
+  </div>
+</section>
+
+<section class="mb-24">
+  <div class="flex items-center justify-between mb-8">
+    <div class="flex items-center gap-4">
+      <span class="label">Projects</span>
+      <span class="label fg-disabled">— {{ projects | length }} total</span>
+    </div>
+    <button
+      x-data=""
+      @click="$dispatch('open-new-project')"
+      class="btn-ghost"
+    >+ New</button>
+  </div>
+
+  <div
+    x-data="newProjectForm()"
+    @open-new-project.window="open = true; $nextTick(() => $refs.name.focus())"
+    x-show="open"
+    x-cloak
+    class="mb-8 pb-8 divider-b"
+  >
+    <div class="grid grid-cols-12 gap-6">
+      <div class="col-span-12 md:col-span-4">
+        <div class="label mb-2">Name</div>
+        <input x-ref="name" x-model="form.name" placeholder="project-name" class="input" @keydown.enter="submit()" />
+      </div>
+      <div class="col-span-12 md:col-span-3">
+        <div class="label mb-2">Stack</div>
+        <input x-model="form.stack" placeholder="Python, FastAPI" class="input" @keydown.enter="submit()" />
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="label mb-2">Description</div>
+        <input x-model="form.description" placeholder="optional" class="input" @keydown.enter="submit()" />
+      </div>
+      <div class="col-span-12 md:col-span-1 flex items-end gap-2">
+        <button @click="submit()" class="btn-solid">OK</button>
+        <button @click="open = false" class="btn-ghost">×</button>
+      </div>
+    </div>
+    <p x-show="error" x-text="error" class="mono text-xs accent-red mt-3"></p>
+  </div>
+
+  {% if projects %}
+  <div>
+    <div class="grid grid-cols-12 gap-6 label fg-secondary py-3 divider-b">
+      <div class="col-span-1">#</div>
+      <div class="col-span-4">Name</div>
+      <div class="col-span-3">Stack</div>
+      <div class="col-span-1">Status</div>
+      <div class="col-span-2 text-right">Total</div>
+      <div class="col-span-1 text-right">Last</div>
+    </div>
+    {% for project in projects %}
+    <a href="/projects/{{ project.id }}" class="grid grid-cols-12 gap-6 py-5 divider-b items-center link hover:bg-white/[0.02]">
+      <div class="col-span-1 mono text-xs fg-disabled">{{ "%03d" | format(project.id) }}</div>
+      <div class="col-span-4">
+        <div class="fg-display text-base">{{ project.name }}</div>
+        {% if project.description %}
+        <div class="fg-secondary text-xs mt-1">{{ project.description }}</div>
+        {% endif %}
+      </div>
+      <div class="col-span-3 mono text-xs fg-secondary">{{ project.stack or '—' }}</div>
+      <div class="col-span-1"><span class="chip {{ project.status }}">{{ project.status }}</span></div>
+      <div class="col-span-2 text-right mono text-base fg-display">{{ project.total_minutes | hours }}</div>
+      <div class="col-span-1 text-right mono text-[10px] fg-disabled">{{ (project.last_activity | dt).split(' ')[0] if project.last_activity else '—' }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="py-20 text-center">
+    <div class="label fg-disabled mb-4">[ EMPTY ]</div>
+    <p class="fg-secondary text-sm">No projects yet. Create one above or via CLI.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section>
+  <div class="flex items-center justify-between mb-8">
+    <span class="label">Recent activity</span>
+    <span class="label fg-disabled">{{ recent | length }} entries</span>
+  </div>
+  {% with rows=recent, show_project=True, show_actions=False %}
+    {% include "components/time_table.html" %}
+  {% endwith %}
+</section>
+
+<script>
+function newProjectForm() {
+  return {
+    open: false,
+    error: '',
+    form: { name: '', stack: '', description: '' },
+    async submit() {
+      this.error = '';
+      if (!this.form.name) { this.error = 'name required'; return; }
+      const res = await fetch('/api/projects', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(this.form),
+      });
+      if (res.ok) { window.location.reload(); return; }
+      const text = await res.text();
+      this.error = `[ERROR ${res.status}] ${text}`;
+    },
+  };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{% block title %}Project Dashboard{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Doto:wght@400;700&family=Space+Grotesk:wght@300;400;500&family=Space+Mono:wght@400;700&display=swap"
+  rel="stylesheet"
+/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+        mono: ['"Space Mono"', 'ui-monospace', 'monospace'],
+        display: ['"Doto"', '"Space Mono"', 'monospace'],
+      },
+    },
+  },
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<style>
+  :root {
+    --bg:         #000000;
+    --surface:    #0b110d;
+    --border:     rgba(124,245,178,0.28);
+    --border-hi:  rgba(124,245,178,0.55);
+    --fg-display: #ffffff;
+    --fg-primary: #ffffff;
+    --fg-secondary: #7CF5B2;
+    --fg-disabled:  #3FA874;
+    --red:   #FF2A32;
+    --green: #7CF5B2;
+    --amber: #FFC43D;
+  }
+  html, body { background: var(--bg); color: var(--fg-primary); }
+  body { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 400; letter-spacing: 0.005em; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: 'Space Mono', ui-monospace, monospace; }
+  .display { font-family: 'Doto', 'Space Mono', monospace; font-weight: 700; }
+  .label { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--fg-secondary); font-weight: 700; }
+  .fg-display { color: var(--fg-display); }
+  .fg-primary { color: var(--fg-primary); }
+  .fg-secondary { color: var(--fg-secondary); }
+  .fg-disabled { color: var(--fg-disabled); }
+  .accent-red { color: var(--red); }
+  .accent-green { color: var(--green); }
+  .accent-amber { color: var(--amber); }
+  .divider-t { border-top: 1px solid var(--border); }
+  .divider-b { border-bottom: 1px solid var(--border); }
+  .divider-r { border-right: 1px solid var(--border); }
+  .divider-l { border-left: 1px solid var(--border); }
+  .rule { height: 1px; background: var(--border); width: 100%; }
+  [x-cloak] { display: none !important; }
+  .dot { width: 6px; height: 6px; border-radius: 999px; display: inline-block; }
+  .tick-row { display: grid; grid-template-columns: repeat(40, 1fr); gap: 2px; }
+  .tick { height: 8px; background: var(--border); }
+  .tick.on { background: var(--fg-primary); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; }
+  .chip.active { color: var(--fg-display); border-color: var(--border-hi); }
+  .chip.paused { color: var(--amber); border-color: rgba(251,191,36,0.4); }
+  .chip.archived { color: var(--fg-disabled); border-color: var(--border); }
+  .btn-ghost { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; padding: 8px 14px; border: 1px solid var(--border); color: var(--fg-primary); background: transparent; }
+  .btn-ghost:hover { border-color: var(--fg-primary); }
+  .btn-solid { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; padding: 8px 14px; background: var(--fg-display); color: var(--bg); border: 0; }
+  .btn-solid:hover { background: var(--fg-primary); }
+  .btn-danger { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; padding: 8px 14px; background: var(--red); color: var(--fg-display); border: 0; }
+  .input { background: transparent; border: 0; border-bottom: 1px solid var(--border); padding: 10px 0; font-family: 'Space Mono', monospace; color: var(--fg-display); font-size: 13px; width: 100%; }
+  .input:focus { outline: 0; border-color: var(--fg-display); }
+  .link { color: var(--fg-primary); text-decoration: none; }
+  .link:hover { color: var(--fg-display); }
+  table.data { width: 100%; border-collapse: collapse; }
+  table.data th { text-align: left; font-family: 'Space Mono', monospace; font-weight: 700; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--fg-secondary); padding: 12px 0; border-bottom: 1px solid var(--border); }
+  table.data td { padding: 14px 0; border-bottom: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 14px; color: var(--fg-primary); vertical-align: middle; }
+  table.data td.num { color: var(--fg-display); }
+  table.data td.muted { color: var(--fg-secondary); }
+  table.data td:not(:first-child), table.data th:not(:first-child) { padding-left: 24px; }
+  table.data tr:last-child td { border-bottom: 0; }
+  .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+</style>
+</head>
+<body class="min-h-screen">
+  <header class="divider-b">
+    <div class="max-w-6xl mx-auto px-8 py-5 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-4">
+        <span class="mono text-sm fg-display">[·]</span>
+        <span class="label">Project Dashboard</span>
+      </a>
+      {% block header_right %}{% endblock %}
+    </div>
+  </header>
+  <main class="max-w-6xl mx-auto px-8 py-16">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="max-w-6xl mx-auto px-8 py-8">
+    <div class="label fg-disabled">v0.1 · localhost:8000</div>
+  </footer>
+</body>
+</html>

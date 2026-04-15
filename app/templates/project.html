@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} · Project Dashboard{% endblock %}
+
+{% block header_right %}
+{% include "components/active_timer.html" %}
+{% endblock %}
+
+{% block content %}
+<div x-data="projectPage({{ project.id }})">
+
+<nav class="mb-12">
+  <a href="/" class="label fg-disabled link">← Dashboard</a>
+</nav>
+
+<section class="grid grid-cols-12 gap-8 items-end mb-24">
+  <div class="col-span-12 md:col-span-8">
+    <div class="flex items-center gap-4 mb-6">
+      <span class="label">Project {{ "%03d" | format(project.id) }}</span>
+      <span class="chip {{ project.status }}">{{ project.status }}</span>
+    </div>
+    <h1 class="text-5xl fg-display leading-none mb-4" style="font-weight: 300; letter-spacing: -0.02em;">{{ project.name }}</h1>
+    {% if project.description %}
+    <p class="fg-secondary text-base max-w-xl">{{ project.description }}</p>
+    {% endif %}
+    <div class="mt-6 flex items-center gap-6 mono text-xs fg-disabled">
+      {% if project.stack %}<span>STACK · {{ project.stack }}</span>{% endif %}
+      {% if project.repo_url %}<a href="{{ project.repo_url }}" target="_blank" class="link fg-secondary">{{ project.repo_url }} ↗</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-span-12 md:col-span-4 flex flex-col items-end gap-4">
+    {% if not active %}
+    <button @click="startHere()" class="btn-solid">▶ Start Session</button>
+    {% endif %}
+    <div class="flex items-center gap-3 mono text-xs fg-disabled">
+      <span>STATUS</span>
+      <select
+        @change="changeStatus($event.target.value)"
+        class="bg-transparent border border-white/10 mono text-xs px-2 py-1 fg-primary focus:outline-none focus:border-white/40 cursor-pointer"
+      >
+        <option value="active" {% if project.status == 'active' %}selected{% endif %}>active</option>
+        <option value="paused" {% if project.status == 'paused' %}selected{% endif %}>paused</option>
+        <option value="archived" {% if project.status == 'archived' %}selected{% endif %}>archived</option>
+      </select>
+    </div>
+  </div>
+</section>
+
+<section class="grid grid-cols-12 gap-8 mb-24">
+  <div class="col-span-12 md:col-span-6">
+    <div class="label mb-6">Total time logged</div>
+    <div class="display text-[96px] leading-none fg-display tracking-tight">{{ stats.total_minutes | hours }}</div>
+  </div>
+  <div class="col-span-12 md:col-span-6 space-y-6">
+    <div class="flex items-baseline justify-between divider-b pb-3">
+      <span class="label">This week</span>
+      <span class="mono text-lg fg-display">{{ stats.week_minutes | hours }}</span>
+    </div>
+    <div class="flex items-baseline justify-between divider-b pb-3">
+      <span class="label">Entries</span>
+      <span class="mono text-lg fg-display">{{ stats.entries_count }}</span>
+    </div>
+    <div class="flex items-baseline justify-between">
+      <span class="label">Avg per entry</span>
+      <span class="mono text-lg fg-display">
+        {% if stats.entries_count %}{{ (stats.total_minutes // stats.entries_count) | hours }}{% else %}—{% endif %}
+      </span>
+    </div>
+  </div>
+</section>
+
+{% if stats.top_tasks %}
+<section class="mb-24">
+  <div class="label mb-8">Top tasks</div>
+  {% set max_mins = stats.top_tasks[0].minutes if stats.top_tasks[0].minutes > 0 else 1 %}
+  <div>
+    {% for t in stats.top_tasks %}
+    <div class="grid grid-cols-12 gap-6 py-4 divider-b items-center">
+      <div class="col-span-1 mono text-xs fg-disabled">{{ "%02d" | format(loop.index) }}</div>
+      <div class="col-span-5 fg-primary">{{ t.task }}</div>
+      <div class="col-span-4">
+        <div class="h-[2px] bg-white/5">
+          <div class="h-full bg-white/90" style="width: {{ (t.minutes * 100 // max_mins) }}%;"></div>
+        </div>
+      </div>
+      <div class="col-span-2 text-right mono text-sm fg-display">{{ t.minutes | hours }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section>
+  <div class="flex items-center justify-between mb-8">
+    <div class="flex items-center gap-4">
+      <span class="label">Entries</span>
+      <span class="label fg-disabled">— {{ entries | length }}</span>
+    </div>
+    <button @click="showForm = !showForm" class="btn-ghost">+ Log Entry</button>
+  </div>
+
+  <div x-show="showForm" x-cloak class="mb-8 pb-8 divider-b">
+    <div class="grid grid-cols-12 gap-6">
+      <div class="col-span-12 md:col-span-4">
+        <div class="label mb-2">Task</div>
+        <input x-model="form.task" placeholder="what you worked on" class="input" />
+      </div>
+      <div class="col-span-12 md:col-span-3">
+        <div class="label mb-2">Start</div>
+        <input x-model="form.start_time" type="datetime-local" class="input" />
+      </div>
+      <div class="col-span-12 md:col-span-3">
+        <div class="label mb-2">End</div>
+        <input x-model="form.end_time" type="datetime-local" class="input" />
+      </div>
+      <div class="col-span-12 md:col-span-2 flex items-end gap-2">
+        <button @click="submitEntry()" class="btn-solid">Save</button>
+        <button @click="showForm = false" class="btn-ghost">×</button>
+      </div>
+      <div class="col-span-12">
+        <div class="label mb-2">Note</div>
+        <input x-model="form.note" placeholder="optional" class="input" />
+      </div>
+    </div>
+    <p x-show="error" x-text="error" class="mono text-xs accent-red mt-3"></p>
+  </div>
+
+  {% with rows=entries, show_project=False, show_actions=True %}
+    {% include "components/time_table.html" %}
+  {% endwith %}
+</section>
+</div>
+
+<script>
+function projectPage(projectId) {
+  return {
+    showForm: false,
+    error: '',
+    form: { task: '', note: '', start_time: '', end_time: '' },
+    async startHere() {
+      const task = prompt('Task description?');
+      if (!task) return;
+      const res = await fetch(`/api/projects/${projectId}/entries/start`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ task }),
+      });
+      if (res.ok) window.location.reload();
+      else alert('[ERROR] ' + (await res.text()));
+    },
+    async changeStatus(value) {
+      await fetch(`/api/projects/${projectId}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ status: value }),
+      });
+      window.location.reload();
+    },
+    async submitEntry() {
+      this.error = '';
+      if (!this.form.task || !this.form.start_time || !this.form.end_time) {
+        this.error = '[ERROR] task, start, end required';
+        return;
+      }
+      const res = await fetch(`/api/projects/${projectId}/entries`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(this.form),
+      });
+      if (res.ok) { window.location.reload(); return; }
+      this.error = `[ERROR ${res.status}] ${await res.text()}`;
+    },
+    async deleteEntry(id) {
+      if (!confirm('delete entry?')) return;
+      const res = await fetch(`/api/projects/${projectId}/entries/${id}`, { method: 'DELETE' });
+      if (res.ok) window.location.reload();
+    },
+  };
+}
+</script>
+{% endblock %}

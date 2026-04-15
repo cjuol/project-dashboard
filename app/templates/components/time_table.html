@@ -1,0 +1,42 @@
+<table class="data" x-data>
+  <thead>
+    <tr>
+      <th style="width: 140px">Start</th>
+      <th style="width: 80px">Dur</th>
+      {% if show_project %}<th style="width: 160px">Project</th>{% endif %}
+      <th>Task</th>
+      <th>Note</th>
+      {% if show_actions %}<th style="width: 40px"></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="muted">{{ row.start_time | dt }}</td>
+      <td class="num {% if row.duration is none %}accent-red{% endif %}">
+        {% if row.duration is none %}— REC{% else %}{{ row.duration | hours }}{% endif %}
+      </td>
+      {% if show_project %}
+      <td class="muted">
+        <a href="/projects/{{ row.project_id }}" class="link">{{ row.project_name }}</a>
+      </td>
+      {% endif %}
+      <td>{{ row.task }}</td>
+      <td class="muted" style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ row.note or '' }}</td>
+      {% if show_actions %}
+      <td class="text-right">
+        <button
+          @click="deleteEntry({{ row.id }})"
+          class="fg-disabled hover:accent-red mono text-sm"
+          title="delete"
+        >×</button>
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="6" class="text-center fg-disabled" style="padding: 40px 0;">[ NO ENTRIES ]</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
