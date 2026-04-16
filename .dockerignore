@@ -6,6 +6,5 @@ venv
 .gitignore
 data
 *.db
-README.md
 .idea
 .vscode

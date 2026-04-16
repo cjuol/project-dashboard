@@ -1,0 +1,14 @@
+services:
+  dashboard-demo:
+    build: .
+    container_name: dashboard-demo
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./data-demo:/app/data
+    environment:
+      - DATABASE_URL=sqlite:////app/data/dashboard.db
+      - DEMO_MODE=1
+      - DEMO_USERNAME=demo
+      - DEMO_PASSWORD=demo1234
+    restart: unless-stopped

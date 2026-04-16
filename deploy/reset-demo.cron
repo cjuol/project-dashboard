@@ -1,0 +1,6 @@
+# Reset diario del demo user a las 04:00. Instalar en crontab del host:
+#   crontab -e  (o /etc/cron.d/dashboard-demo-reset)
+# El container se reinicia no — solo reseed via python module.
+# Requiere container dashboard-demo corriendo.
+
+0 4 * * * docker exec dashboard-demo python -m scripts.seed_demo --reset >> /var/log/dashboard-demo-reset.log 2>&1

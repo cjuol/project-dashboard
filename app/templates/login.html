@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Iniciar sesión · Panel de Proyectos{% endblock %}
+{% block content %}
+<section class="max-w-md mx-auto mt-8 sm:mt-20">
+  <div class="label mb-6">Iniciar sesión</div>
+  <form method="post" action="/login" class="space-y-6">
+    <div>
+      <div class="label mb-2">Usuario</div>
+      <input name="username" value="{{ username or '' }}" class="input" autofocus required />
+    </div>
+    <div>
+      <div class="label mb-2">Contraseña</div>
+      <input name="password" type="password" class="input" required />
+    </div>
+    {% if error %}
+    <p class="mono text-xs accent-red">{{ error }}</p>
+    {% endif %}
+    <div class="flex justify-end pt-4">
+      <button type="submit" class="btn-solid">Entrar</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

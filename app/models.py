@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime
-from sqlalchemy import String, Integer, DateTime, Enum, ForeignKey, Text
+from sqlalchemy import String, Integer, DateTime, Enum, ForeignKey, Text, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -13,10 +13,30 @@ class ProjectStatus(str, enum.Enum):
     archived = "archived"
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    api_token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+
+    projects: Mapped[list["Project"]] = relationship(back_populates="owner")
+    time_entries: Mapped[list["TimeEntry"]] = relationship(back_populates="owner")
+
+
 class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     stack: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -31,6 +51,7 @@ class Project(Base):
         DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
     )
 
+    owner: Mapped["User"] = relationship(back_populates="projects")
     time_entries: Mapped[list["TimeEntry"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
@@ -40,6 +61,9 @@ class TimeEntry(Base):
     __tablename__ = "time_entries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -51,6 +75,7 @@ class TimeEntry(Base):
         DateTime, nullable=False, server_default=func.now()
     )
 
+    owner: Mapped["User"] = relationship(back_populates="time_entries")
     project: Mapped["Project"] = relationship(back_populates="time_entries")
 
     @property

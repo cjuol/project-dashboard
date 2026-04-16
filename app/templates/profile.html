@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Perfil · Panel de Proyectos{% endblock %}
+{% block content %}
+<nav class="mb-6 sm:mb-12">
+  <a href="/" class="label fg-disabled link">← Panel</a>
+</nav>
+
+<section class="mb-12">
+  <div class="label mb-3">Perfil</div>
+  <h1 class="text-3xl sm:text-4xl fg-display mb-2" style="font-weight: 300; letter-spacing: -0.02em;">{{ user.username }}</h1>
+  <div class="mono text-sm fg-secondary">{{ user.email or '—' }}</div>
+  <div class="mono text-xs fg-disabled mt-2">
+    {% if user.is_admin %}<span class="chip active">ADMIN</span>{% endif %}
+  </div>
+</section>
+
+<section class="mb-12 sm:mb-16">
+  <div class="label mb-4">Token API</div>
+  <div class="flex items-center gap-3 flex-wrap">
+    <code class="mono text-xs fg-secondary break-all" style="padding: 10px 14px; border: 1px solid var(--border);">{{ user.api_token }}</code>
+    <form method="post" action="/profile/token/rotate" onsubmit="return confirm('¿Regenerar token? El anterior dejará de funcionar.')">
+      <button type="submit" class="btn-ghost">Regenerar</button>
+    </form>
+  </div>
+  <p class="mono text-xs fg-disabled mt-3">Úsalo con <code>X-API-Token</code> en el CLI o exporta <code>DASHBOARD_TOKEN</code>.</p>
+</section>
+
+<section class="mb-12 sm:mb-16 max-w-xl">
+  <div class="label mb-4">Cambiar contraseña</div>
+  <form method="post" action="/profile/password" class="space-y-6">
+    <div>
+      <div class="label mb-2">Contraseña actual</div>
+      <input name="current_password" type="password" class="input" required />
+    </div>
+    <div>
+      <div class="label mb-2">Nueva contraseña</div>
+      <input name="new_password" type="password" class="input" required minlength="8" />
+    </div>
+    <div>
+      <div class="label mb-2">Confirmar</div>
+      <input name="confirm_password" type="password" class="input" required minlength="8" />
+    </div>
+    {% if error %}<p class="mono text-xs accent-red">{{ error }}</p>{% endif %}
+    {% if message %}<p class="mono text-xs accent-green">{{ message }}</p>{% endif %}
+    <div class="flex justify-end pt-4">
+      <button type="submit" class="btn-solid">Guardar</button>
+    </div>
+  </form>
+</section>
+
+<section>
+  <form method="post" action="/logout">
+    <button type="submit" class="btn-ghost">Cerrar sesión</button>
+  </form>
+</section>
+{% endblock %}
