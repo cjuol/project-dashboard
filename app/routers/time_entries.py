@@ -2,11 +2,12 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import require_user_api
 from app.database import get_db
-from app.models import Project, TimeEntry
+from app.models import Project, TimeEntry, User
 from app.schemas import (
     DailyBreakdown,
     OverviewStats,
@@ -23,22 +24,39 @@ from app.schemas import (
 router = APIRouter(tags=["time_entries"])
 
 
-def _get_project_or_404(db: Session, project_id: int) -> Project:
+def _get_owned_project_or_404(db: Session, project_id: int, user: User) -> Project:
     project = db.get(Project, project_id)
     if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.user_id != user.id and not user.is_admin:
         raise HTTPException(status_code=404, detail="Project not found")
     return project
 
 
-def _get_entry_or_404(db: Session, project_id: int, entry_id: int) -> TimeEntry:
+def _get_entry_or_404(
+    db: Session, project_id: int, entry_id: int, user: User
+) -> TimeEntry:
     entry = db.get(TimeEntry, entry_id)
     if entry is None or entry.project_id != project_id:
+        raise HTTPException(status_code=404, detail="Time entry not found")
+    if entry.user_id != user.id and not user.is_admin:
         raise HTTPException(status_code=404, detail="Time entry not found")
     return entry
 
 
-def _active_entry(db: Session) -> TimeEntry | None:
-    return db.scalars(select(TimeEntry).where(TimeEntry.end_time.is_(None))).first()
+def _active_entries(db: Session, user_id: int) -> list[TimeEntry]:
+    return list(
+        db.scalars(
+            select(TimeEntry)
+            .where(TimeEntry.end_time.is_(None), TimeEntry.user_id == user_id)
+            .order_by(TimeEntry.start_time.desc())
+        )
+    )
+
+
+def _latest_active(db: Session, user_id: int) -> TimeEntry | None:
+    items = _active_entries(db, user_id)
+    return items[0] if items else None
 
 
 def _now() -> datetime:
@@ -53,9 +71,12 @@ def list_entries(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
 ):
-    _get_project_or_404(db, project_id)
+    _get_owned_project_or_404(db, project_id, user)
     query = db.query(TimeEntry).filter(TimeEntry.project_id == project_id)
+    if not user.is_admin:
+        query = query.filter(TimeEntry.user_id == user.id)
     if since is not None:
         query = query.filter(TimeEntry.start_time >= since)
     if until is not None:
@@ -69,12 +90,17 @@ def list_entries(
     status_code=status.HTTP_201_CREATED,
 )
 def create_entry(
-    project_id: int, payload: TimeEntryCreate, db: Session = Depends(get_db)
+    project_id: int,
+    payload: TimeEntryCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
 ):
-    _get_project_or_404(db, project_id)
+    _get_owned_project_or_404(db, project_id, user)
     if payload.end_time is not None and payload.end_time < payload.start_time:
         raise HTTPException(status_code=400, detail="end_time before start_time")
-    entry = TimeEntry(project_id=project_id, **payload.model_dump())
+    entry = TimeEntry(
+        project_id=project_id, user_id=user.id, **payload.model_dump()
+    )
     db.add(entry)
     db.commit()
     db.refresh(entry)
@@ -89,8 +115,9 @@ def update_entry(
     entry_id: int,
     payload: TimeEntryUpdate,
     db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
 ):
-    entry = _get_entry_or_404(db, project_id, entry_id)
+    entry = _get_entry_or_404(db, project_id, entry_id, user)
     data = payload.model_dump(exclude_unset=True)
     for key, value in data.items():
         setattr(entry, key, value)
@@ -106,8 +133,13 @@ def update_entry(
     "/api/projects/{project_id}/entries/{entry_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def delete_entry(project_id: int, entry_id: int, db: Session = Depends(get_db)):
-    entry = _get_entry_or_404(db, project_id, entry_id)
+def delete_entry(
+    project_id: int,
+    entry_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
+):
+    entry = _get_entry_or_404(db, project_id, entry_id, user)
     db.delete(entry)
     db.commit()
 
@@ -118,13 +150,15 @@ def delete_entry(project_id: int, entry_id: int, db: Session = Depends(get_db)):
     status_code=status.HTTP_201_CREATED,
 )
 def start_entry(
-    project_id: int, payload: TimeEntryStart, db: Session = Depends(get_db)
+    project_id: int,
+    payload: TimeEntryStart,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
 ):
-    _get_project_or_404(db, project_id)
-    if _active_entry(db) is not None:
-        raise HTTPException(status_code=409, detail="An active session already exists")
+    _get_owned_project_or_404(db, project_id, user)
     entry = TimeEntry(
         project_id=project_id,
+        user_id=user.id,
         task=payload.task,
         note=payload.note,
         start_time=_now(),
@@ -136,8 +170,12 @@ def start_entry(
 
 
 @router.post("/api/entries/active/stop", response_model=TimeEntryRead)
-def stop_active_entry(payload: TimeEntryStop, db: Session = Depends(get_db)):
-    entry = _active_entry(db)
+def stop_active_entry(
+    payload: TimeEntryStop,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
+):
+    entry = _latest_active(db, user.id)
     if entry is None:
         raise HTTPException(status_code=404, detail="No active session")
     entry.end_time = _now()
@@ -148,9 +186,31 @@ def stop_active_entry(payload: TimeEntryStop, db: Session = Depends(get_db)):
     return entry
 
 
-@router.get("/api/entries/active", response_model=TimeEntryRead | None)
-def get_active_entry(db: Session = Depends(get_db)):
-    return _active_entry(db)
+@router.post("/api/entries/{entry_id}/stop", response_model=TimeEntryRead)
+def stop_entry_by_id(
+    entry_id: int,
+    payload: TimeEntryStop,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
+):
+    entry = db.get(TimeEntry, entry_id)
+    if entry is None or (entry.user_id != user.id and not user.is_admin):
+        raise HTTPException(status_code=404, detail="Time entry not found")
+    if entry.end_time is not None:
+        raise HTTPException(status_code=400, detail="Entry already stopped")
+    entry.end_time = _now()
+    if payload.note is not None:
+        entry.note = payload.note
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+@router.get("/api/entries/active", response_model=list[TimeEntryRead])
+def get_active_entries(
+    db: Session = Depends(get_db), user: User = Depends(require_user_api)
+):
+    return _active_entries(db, user.id)
 
 
 def _entry_minutes(entry: TimeEntry, cutoff: datetime) -> int:
@@ -160,14 +220,19 @@ def _entry_minutes(entry: TimeEntry, cutoff: datetime) -> int:
 
 
 @router.get("/api/projects/{project_id}/stats", response_model=ProjectStats)
-def project_stats(project_id: int, db: Session = Depends(get_db)):
-    _get_project_or_404(db, project_id)
+def project_stats(
+    project_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
+):
+    _get_owned_project_or_404(db, project_id, user)
     now = _now()
     week_start = now - timedelta(days=7)
 
-    entries = (
-        db.query(TimeEntry).filter(TimeEntry.project_id == project_id).all()
-    )
+    q = db.query(TimeEntry).filter(TimeEntry.project_id == project_id)
+    if not user.is_admin:
+        q = q.filter(TimeEntry.user_id == user.id)
+    entries = q.all()
 
     total = 0
     week = 0
@@ -209,14 +274,23 @@ def project_stats(project_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/api/stats/overview", response_model=OverviewStats)
-def overview_stats(db: Session = Depends(get_db)):
+def overview_stats(
+    all_: bool = Query(default=False, alias="all"),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user_api),
+):
     now = _now()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=today_start.weekday())
     month_start = today_start.replace(day=1)
 
-    projects = db.query(Project).all()
-    entries = db.query(TimeEntry).all()
+    pq = db.query(Project)
+    eq = db.query(TimeEntry)
+    if not (user.is_admin and all_):
+        pq = pq.filter(Project.user_id == user.id)
+        eq = eq.filter(TimeEntry.user_id == user.id)
+    projects = pq.all()
+    entries = eq.all()
 
     today = 0
     week = 0

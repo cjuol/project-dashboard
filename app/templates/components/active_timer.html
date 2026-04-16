@@ -1,24 +1,31 @@
 {% if active %}
-<div
-  x-data="activeTimer('{{ active.start_time }}')"
-  class="flex items-center gap-4"
->
-  <span class="dot pulse" style="background: var(--red);"></span>
-  <span class="label fg-secondary">REC</span>
-  <span class="mono text-sm fg-display" x-text="elapsed">00:00:00</span>
-  <span class="label fg-disabled">·</span>
-  <span class="mono text-xs fg-primary">{{ active.task }}</span>
-  {% if active.project_name is defined %}
-  <a href="/projects/{{ active.project_id }}" class="label fg-disabled link">{{ active.project_name }}</a>
-  {% endif %}
-  <button @click="stopSession()" class="btn-ghost">STOP</button>
+{# `active` may be a single object (legacy) or a list of open entries. Normalize to list #}
+{% set actives = active if active is iterable and active is not mapping else [active] %}
+<div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+  {% for a in actives %}
+  <div
+    x-data="activeTimer('{{ a.start_time }}', {{ a.id }})"
+    class="flex items-center gap-2 px-2 py-1"
+    style="border: 1px solid var(--border);"
+  >
+    <span class="dot pulse" style="background: var(--red);"></span>
+    <span class="mono text-sm fg-display" x-text="elapsed">00:00:00</span>
+    <span class="mono text-[10px] fg-primary truncate max-w-[140px]" title="{{ a.task }}">{{ a.task }}</span>
+    {% if a.project_name is defined %}
+    <a href="/projects/{{ a.project_id }}" class="hidden md:inline label fg-disabled link">{{ a.project_name }}</a>
+    {% endif %}
+    <button @click="stopThis()" class="icon-btn icon-btn-sm" title="Parar" aria-label="Parar">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>
+    </button>
+  </div>
+  {% endfor %}
 </div>
 <script>
-function activeTimer(startIso) {
+function activeTimer(startIso, entryId) {
   return {
     elapsed: '00:00:00',
     init() {
-      const start = new Date(startIso + 'Z');
+      const start = new Date(startIso + (startIso.endsWith('Z') ? '' : 'Z'));
       const tick = () => {
         const delta = Math.max(0, (Date.now() - start.getTime()) / 1000);
         const h = String(Math.floor(delta / 3600)).padStart(2, '0');
@@ -29,14 +36,15 @@ function activeTimer(startIso) {
       tick();
       setInterval(tick, 1000);
     },
-    async stopSession() {
-      const res = await fetch('/api/entries/active/stop', {
+    async stopThis() {
+      const res = await fetch(`/api/entries/${this.entryIdFor()}/stop`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({}),
       });
       if (res.ok) window.location.reload();
     },
+    entryIdFor() { return entryId; },
   };
 }
 </script>
