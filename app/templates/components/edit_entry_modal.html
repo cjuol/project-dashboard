@@ -1,0 +1,107 @@
+<div
+  x-data="editEntryModal()"
+  @open-edit-entry.window="openFor($event.detail.projectId, $event.detail.entryId)"
+  x-show="show"
+  x-cloak
+  @keydown.escape.window="show = false"
+  class="fixed inset-0 z-50 flex items-center justify-center px-3 sm:px-4 py-4 overflow-y-auto"
+  style="background: rgba(0,0,0,0.7);"
+>
+  <div class="max-w-2xl w-full p-5 sm:p-8 max-h-full overflow-y-auto" style="background: var(--bg); border: 1px solid var(--border-hi);" @click.stop>
+    <div class="flex items-center justify-between mb-6 sm:mb-8">
+      <div class="label">Editar entrada · #<span x-text="String(form.id).padStart(3,'0')"></span></div>
+      <button @click="show = false" class="mono text-sm fg-disabled hover:fg-display">[×]</button>
+    </div>
+    <div class="grid grid-cols-12 gap-6">
+      <div class="col-span-12">
+        <div class="label mb-2">Tarea</div>
+        <input x-model="form.task" class="input" @keydown.enter="save()" />
+      </div>
+      <div class="col-span-12 md:col-span-6">
+        <div class="label mb-2">Inicio (local)</div>
+        <input x-model="form.start_local" type="datetime-local" class="input" />
+      </div>
+      <div class="col-span-12 md:col-span-6">
+        <div class="label mb-2">Fin (local)</div>
+        <input x-model="form.end_local" type="datetime-local" class="input" />
+      </div>
+      <div class="col-span-12">
+        <div class="label mb-2">Nota</div>
+        <input x-model="form.note" class="input" @keydown.enter="save()" />
+      </div>
+    </div>
+    <p x-show="error" x-text="error" class="mono text-xs accent-red mt-4"></p>
+    <div class="flex items-center gap-3 mt-8 justify-end">
+      <button @click="show = false" class="btn-ghost">Cancelar</button>
+      <button @click="save()" class="btn-solid">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function _utcIsoToLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z');
+  if (isNaN(d)) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function _localInputToUtcIso(local) {
+  if (!local) return null;
+  const d = new Date(local);
+  if (isNaN(d)) return null;
+  return d.toISOString().replace('Z', '').split('.')[0];
+}
+
+function editEntryModal() {
+  return {
+    show: false,
+    error: '',
+    form: { id: null, project_id: null, task: '', note: '', start_local: '', end_local: '' },
+    async openFor(projectId, entryId) {
+      this.error = '';
+      const res = await fetch(`/api/projects/${projectId}/entries?limit=500`);
+      if (!res.ok) { alert('[ERROR] load failed'); return; }
+      const entries = await res.json();
+      const e = entries.find(x => x.id === entryId);
+      if (!e) { alert('[ERROR] entry not found'); return; }
+      this.form = {
+        id: e.id,
+        project_id: projectId,
+        task: e.task,
+        note: e.note || '',
+        start_local: _utcIsoToLocalInput(e.start_time),
+        end_local: _utcIsoToLocalInput(e.end_time),
+      };
+      this.show = true;
+    },
+    async save() {
+      this.error = '';
+      if (!this.form.task) { this.error = 'tarea requerida'; return; }
+      if (!this.form.start_local) { this.error = 'inicio requerido'; return; }
+      const payload = {
+        task: this.form.task,
+        note: this.form.note || null,
+        start_time: _localInputToUtcIso(this.form.start_local),
+        end_time: this.form.end_local ? _localInputToUtcIso(this.form.end_local) : null,
+      };
+      const res = await fetch(`/api/projects/${this.form.project_id}/entries/${this.form.id}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) { window.location.reload(); return; }
+      this.error = `[ERROR ${res.status}] ${await res.text()}`;
+    },
+  };
+}
+function openEditEntry(projectId, entryId) {
+  window.dispatchEvent(new CustomEvent('open-edit-entry', { detail: { projectId, entryId } }));
+}
+async function deleteEntry(projectId, entryId) {
+  if (!confirm('¿Eliminar entrada permanentemente?')) return;
+  const res = await fetch(`/api/projects/${projectId}/entries/${entryId}`, { method: 'DELETE' });
+  if (res.ok) window.location.reload();
+  else alert('[ERROR] ' + (await res.text()));
+}
+</script>

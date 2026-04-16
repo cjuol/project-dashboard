@@ -1,0 +1,103 @@
+<div
+  x-data="editProjectModal()"
+  @open-edit-project.window="openFor($event.detail)"
+  x-show="show"
+  x-cloak
+  @keydown.escape.window="show = false"
+  class="fixed inset-0 z-50 flex items-center justify-center px-3 sm:px-4 py-4 overflow-y-auto"
+  style="background: rgba(0,0,0,0.7);"
+>
+  <div class="max-w-2xl w-full p-5 sm:p-8 max-h-full overflow-y-auto" style="background: var(--bg); border: 1px solid var(--border-hi);" @click.stop>
+    <div class="flex items-center justify-between mb-6 sm:mb-8">
+      <div class="label">Editar proyecto · #<span x-text="String(form.id).padStart(3,'0')"></span></div>
+      <button @click="show = false" class="mono text-sm fg-disabled hover:fg-display">[×]</button>
+    </div>
+    <div class="grid grid-cols-12 gap-6">
+      <div class="col-span-12 md:col-span-6">
+        <div class="label mb-2">Nombre</div>
+        <input x-model="form.name" class="input" @keydown.enter="save()" />
+      </div>
+      <div class="col-span-12 md:col-span-6">
+        <div class="label mb-2">Stack</div>
+        <input x-model="form.stack" class="input" @keydown.enter="save()" />
+      </div>
+      <div class="col-span-12">
+        <div class="label mb-2">Descripción</div>
+        <input x-model="form.description" class="input" @keydown.enter="save()" />
+      </div>
+      <div class="col-span-12 md:col-span-8">
+        <div class="label mb-2">URL del repo</div>
+        <input x-model="form.repo_url" class="input" @keydown.enter="save()" />
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="label mb-2">Estado</div>
+        <select x-model="form.status" class="input">
+          <option value="active">activo</option>
+          <option value="paused">pausado</option>
+          <option value="archived">archivado</option>
+        </select>
+      </div>
+    </div>
+    <p x-show="error" x-text="error" class="mono text-xs accent-red mt-4"></p>
+    <div class="flex items-center gap-3 mt-8 justify-end">
+      <button @click="show = false" class="btn-ghost">Cancelar</button>
+      <button @click="save()" class="btn-solid">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function editProjectModal() {
+  return {
+    show: false,
+    error: '',
+    form: { id: null, name: '', description: '', stack: '', repo_url: '', status: 'active' },
+    async openFor(id) {
+      this.error = '';
+      const res = await fetch(`/api/projects/${id}`);
+      if (!res.ok) { alert('[ERROR] load failed'); return; }
+      const p = await res.json();
+      this.form = {
+        id: p.id,
+        name: p.name,
+        description: p.description || '',
+        stack: p.stack || '',
+        repo_url: p.repo_url || '',
+        status: p.status,
+      };
+      this.show = true;
+    },
+    async save() {
+      this.error = '';
+      if (!this.form.name) { this.error = 'nombre requerido'; return; }
+      const payload = {
+        name: this.form.name,
+        description: this.form.description || null,
+        stack: this.form.stack || null,
+        repo_url: this.form.repo_url || null,
+        status: this.form.status,
+      };
+      const res = await fetch(`/api/projects/${this.form.id}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) { window.location.reload(); return; }
+      this.error = `[ERROR ${res.status}] ${await res.text()}`;
+    },
+  };
+}
+function openEditProject(id) {
+  window.dispatchEvent(new CustomEvent('open-edit-project', { detail: id }));
+}
+async function deleteProject(id, name, redirectTo) {
+  if (!confirm(`¿Eliminar proyecto "${name}"?\nTodas las entradas de tiempo se borrarán permanentemente.`)) return;
+  const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+  if (res.ok) {
+    if (redirectTo) window.location.href = redirectTo;
+    else window.location.reload();
+    return;
+  }
+  alert('[ERROR] ' + (await res.text()));
+}
+</script>
