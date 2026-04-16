@@ -249,7 +249,8 @@ def export_entries_csv(request: Request, db: Session = Depends(get_db)):
 @router.post("/profile/entries/import")
 async def import_entries_csv(
     request: Request,
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(None),
+    text: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
     user = get_current_user(request, db)
@@ -263,13 +264,25 @@ async def import_entries_csv(
             status_code=403,
         )
 
-    try:
-        raw = (await file.read()).decode("utf-8-sig")
-    except UnicodeDecodeError:
+    raw: str | None = None
+    if file is not None and file.filename:
+        try:
+            raw = (await file.read()).decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return templates.TemplateResponse(
+                request,
+                "profile.html",
+                _profile_ctx(db, user, error="El archivo debe estar en UTF-8"),
+                status_code=400,
+            )
+    elif text and text.strip():
+        raw = text.lstrip("\ufeff")
+
+    if raw is None:
         return templates.TemplateResponse(
             request,
             "profile.html",
-            _profile_ctx(db, user, error="El archivo debe estar en UTF-8"),
+            _profile_ctx(db, user, error="Sube un archivo CSV o pega contenido"),
             status_code=400,
         )
 

@@ -1,83 +1,126 @@
 {% extends "base.html" %}
 {% block title %}Perfil · Panel de Proyectos{% endblock %}
 {% block content %}
-<nav class="mb-6 sm:mb-12">
+<nav class="mb-6 sm:mb-10">
   <a href="/" class="label fg-disabled link">← Panel</a>
 </nav>
 
-<section class="mb-12">
-  <div class="label mb-3">Perfil</div>
-  <h1 class="text-3xl sm:text-4xl fg-display mb-2" style="font-weight: 300; letter-spacing: -0.02em;">{{ user.username }}</h1>
-  <div class="mono text-sm fg-secondary">{{ user.email or '—' }}</div>
-  <div class="mono text-xs fg-disabled mt-2">
+<section class="mb-10 sm:mb-14 flex items-end justify-between gap-4 flex-wrap">
+  <div>
+    <div class="label mb-3">Perfil</div>
+    <h1 class="text-3xl sm:text-4xl fg-display mb-2" style="font-weight: 300; letter-spacing: -0.02em;">{{ user.username }}</h1>
+    <div class="mono text-sm fg-secondary">{{ user.email or '—' }}</div>
+  </div>
+  <div class="flex items-center gap-2">
     {% if user.is_admin %}<span class="chip active">ADMIN</span>{% endif %}
+    <span class="chip">desde {{ user.created_at.strftime('%Y-%m-%d') if user.created_at else '—' }}</span>
   </div>
 </section>
 
-<section class="mb-12 sm:mb-16">
-  <div class="label mb-4">Token API</div>
-  <div class="flex items-center gap-3 flex-wrap">
-    <code class="mono text-xs fg-secondary break-all" style="padding: 10px 14px; border: 1px solid var(--border);">{{ user.api_token }}</code>
-    <form method="post" action="/profile/token/rotate" onsubmit="return confirm('¿Regenerar token? El anterior dejará de funcionar.')">
-      <button type="submit" class="btn-ghost">Regenerar</button>
-    </form>
-  </div>
-  <p class="mono text-xs fg-disabled mt-3">Úsalo con <code>X-API-Token</code> en el CLI o exporta <code>DASHBOARD_TOKEN</code>.</p>
-</section>
+{% if message %}<div class="mono text-xs accent-green mb-6" style="padding: 10px 14px; border: 1px solid var(--border);">{{ message }}</div>{% endif %}
+{% if error %}<div class="mono text-xs accent-red mb-6" style="padding: 10px 14px; border: 1px solid var(--border);">{{ error }}</div>{% endif %}
 
-<section class="mb-12 sm:mb-16">
-  <div class="label mb-4">Entradas de tiempo · CSV</div>
-  <div class="flex flex-wrap gap-4 items-start">
-    <a href="/profile/entries/export" class="btn-ghost">Exportar CSV</a>
-    <form method="post" action="/profile/entries/import" enctype="multipart/form-data" class="flex items-center gap-3 flex-wrap">
-      <input type="file" name="file" accept=".csv,text/csv" required
-             class="mono text-xs fg-secondary" />
-      <button type="submit" class="btn-ghost">Importar</button>
+<div class="grid gap-8 sm:gap-10" style="grid-template-columns: minmax(0,1fr);">
+
+  <section x-data="{ open: false }">
+    <div class="flex items-baseline justify-between gap-4 mb-3">
+      <div class="label">Token API</div>
+      <button type="button" class="label fg-disabled link" @click="open = !open" x-text="open ? 'Ocultar' : 'Mostrar'">Mostrar</button>
+    </div>
+    <div class="flex items-center gap-3 flex-wrap">
+      <code class="mono text-xs fg-secondary break-all flex-1 min-w-0" style="padding: 10px 14px; border: 1px solid var(--border);"
+            :style="open ? '' : 'filter: blur(5px);'">{{ user.api_token }}</code>
+      <button type="button" class="btn-ghost"
+              onclick="navigator.clipboard.writeText('{{ user.api_token }}').then(()=>{this.textContent='Copiado';setTimeout(()=>this.textContent='Copiar',1500)})">Copiar</button>
+      <form method="post" action="/profile/token/rotate" onsubmit="return confirm('¿Regenerar token? El anterior dejará de funcionar.')">
+        <button type="submit" class="btn-ghost">Regenerar</button>
+      </form>
+    </div>
+    <p class="mono text-xs fg-disabled mt-3">Úsalo con <code>X-API-Token</code> en el CLI o exporta <code>DASHBOARD_TOKEN</code>.</p>
+  </section>
+
+  <section x-data="{ tab: 'file' }">
+    <div class="flex items-baseline justify-between gap-4 mb-4 flex-wrap">
+      <div class="label">Entradas de tiempo · CSV</div>
+      <a href="/profile/entries/export" class="btn-ghost">Exportar CSV</a>
+    </div>
+
+    <div class="flex gap-0 mb-4" style="border-bottom: 1px solid var(--border);">
+      <button type="button" @click="tab='file'"
+              :class="tab==='file' ? 'fg-display' : 'fg-disabled'"
+              class="label"
+              :style="tab==='file' ? 'padding: 10px 14px; border-bottom: 2px solid var(--fg-display); margin-bottom: -1px;' : 'padding: 10px 14px;'">Archivo</button>
+      <button type="button" @click="tab='paste'"
+              :class="tab==='paste' ? 'fg-display' : 'fg-disabled'"
+              class="label"
+              :style="tab==='paste' ? 'padding: 10px 14px; border-bottom: 2px solid var(--fg-display); margin-bottom: -1px;' : 'padding: 10px 14px;'">Pegar</button>
+    </div>
+
+    <form method="post" action="/profile/entries/import" enctype="multipart/form-data" class="space-y-4">
+      <div x-show="tab==='file'" x-cloak>
+        <input type="file" name="file" accept=".csv,text/csv"
+               class="mono text-xs fg-secondary" />
+      </div>
+      <div x-show="tab==='paste'" x-cloak>
+        <textarea name="text" rows="8" spellcheck="false"
+                  placeholder="project,task,start,end,note&#10;project-dashboard,Fix bug,2026-04-16T10:00:00Z,2026-04-16T10:15:00Z,done"
+                  class="mono text-xs fg-primary w-full"
+                  style="background: transparent; border: 1px solid var(--border); padding: 10px 14px; resize: vertical; line-height: 1.5;"></textarea>
+      </div>
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <p class="mono text-xs fg-disabled">
+          <code>project,task,start,end,note</code> · ISO 8601 · duplicados por (proyecto, start) se omiten.
+        </p>
+        <button type="submit" class="btn-solid">Importar</button>
+      </div>
     </form>
-  </div>
-  <p class="mono text-xs fg-disabled mt-3">
-    Formato: <code>project,task,start,end,note</code> · fechas ISO 8601 (UTC recomendado).
-    Duplicados detectados por (proyecto, start_time) se omiten.
-  </p>
-  {% if import_summary %}
-  <div class="mono text-xs fg-secondary mt-4" style="padding: 10px 14px; border: 1px solid var(--border);">
-    <div>insertadas: <span class="fg-display">{{ import_summary.inserted }}</span> · duplicadas: <span class="fg-display">{{ import_summary.skipped_dup }}</span> · errores: <span class="fg-display">{{ import_summary.error_count }}</span></div>
-    {% if import_summary.errors %}
-    <ul class="mt-2 accent-red">
-      {% for e in import_summary.errors %}<li>· {{ e }}</li>{% endfor %}
-      {% if import_summary.error_count > import_summary.errors|length %}<li>· …</li>{% endif %}
-    </ul>
+
+    {% if import_summary %}
+    <div class="mono text-xs fg-secondary mt-5" style="padding: 12px 14px; border: 1px solid var(--border);">
+      <div class="flex gap-6 flex-wrap">
+        <span>insertadas <span class="fg-display">{{ import_summary.inserted }}</span></span>
+        <span>duplicadas <span class="fg-display">{{ import_summary.skipped_dup }}</span></span>
+        <span class="{% if import_summary.error_count %}accent-red{% endif %}">errores <span class="{% if import_summary.error_count %}accent-red{% else %}fg-display{% endif %}">{{ import_summary.error_count }}</span></span>
+      </div>
+      {% if import_summary.errors %}
+      <ul class="mt-3 accent-red space-y-1">
+        {% for e in import_summary.errors %}<li>· {{ e }}</li>{% endfor %}
+        {% if import_summary.error_count > import_summary.errors|length %}<li class="fg-disabled">· … y {{ import_summary.error_count - import_summary.errors|length }} más</li>{% endif %}
+      </ul>
+      {% endif %}
+    </div>
     {% endif %}
-  </div>
-  {% endif %}
-</section>
+  </section>
 
-<section class="mb-12 sm:mb-16 max-w-xl">
-  <div class="label mb-4">Cambiar contraseña</div>
-  <form method="post" action="/profile/password" class="space-y-6">
-    <div>
-      <div class="label mb-2">Contraseña actual</div>
-      <input name="current_password" type="password" class="input" required />
-    </div>
-    <div>
-      <div class="label mb-2">Nueva contraseña</div>
-      <input name="new_password" type="password" class="input" required minlength="8" />
-    </div>
-    <div>
-      <div class="label mb-2">Confirmar</div>
-      <input name="confirm_password" type="password" class="input" required minlength="8" />
-    </div>
-    {% if error %}<p class="mono text-xs accent-red">{{ error }}</p>{% endif %}
-    {% if message %}<p class="mono text-xs accent-green">{{ message }}</p>{% endif %}
-    <div class="flex justify-end pt-4">
-      <button type="submit" class="btn-solid">Guardar</button>
-    </div>
-  </form>
-</section>
+  <section x-data="{ open: false }">
+    <button type="button" @click="open = !open" class="flex items-center justify-between w-full">
+      <span class="label">Cambiar contraseña</span>
+      <span class="label fg-disabled" x-text="open ? '−' : '+'">+</span>
+    </button>
+    <form x-show="open" x-cloak method="post" action="/profile/password" class="space-y-6 mt-5 max-w-xl">
+      <div>
+        <div class="label mb-2">Contraseña actual</div>
+        <input name="current_password" type="password" class="input" required />
+      </div>
+      <div>
+        <div class="label mb-2">Nueva contraseña</div>
+        <input name="new_password" type="password" class="input" required minlength="8" />
+      </div>
+      <div>
+        <div class="label mb-2">Confirmar</div>
+        <input name="confirm_password" type="password" class="input" required minlength="8" />
+      </div>
+      <div class="flex justify-end pt-2">
+        <button type="submit" class="btn-solid">Guardar</button>
+      </div>
+    </form>
+  </section>
 
-<section>
-  <form method="post" action="/logout">
-    <button type="submit" class="btn-ghost">Cerrar sesión</button>
-  </form>
-</section>
+  <section class="pt-4" style="border-top: 1px solid var(--border);">
+    <form method="post" action="/logout">
+      <button type="submit" class="label fg-disabled link">Cerrar sesión →</button>
+    </form>
+  </section>
+
+</div>
 {% endblock %}
