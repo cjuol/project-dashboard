@@ -25,6 +25,33 @@
   <p class="mono text-xs fg-disabled mt-3">Úsalo con <code>X-API-Token</code> en el CLI o exporta <code>DASHBOARD_TOKEN</code>.</p>
 </section>
 
+<section class="mb-12 sm:mb-16">
+  <div class="label mb-4">Entradas de tiempo · CSV</div>
+  <div class="flex flex-wrap gap-4 items-start">
+    <a href="/profile/entries/export" class="btn-ghost">Exportar CSV</a>
+    <form method="post" action="/profile/entries/import" enctype="multipart/form-data" class="flex items-center gap-3 flex-wrap">
+      <input type="file" name="file" accept=".csv,text/csv" required
+             class="mono text-xs fg-secondary" />
+      <button type="submit" class="btn-ghost">Importar</button>
+    </form>
+  </div>
+  <p class="mono text-xs fg-disabled mt-3">
+    Formato: <code>project,task,start,end,note</code> · fechas ISO 8601 (UTC recomendado).
+    Duplicados detectados por (proyecto, start_time) se omiten.
+  </p>
+  {% if import_summary %}
+  <div class="mono text-xs fg-secondary mt-4" style="padding: 10px 14px; border: 1px solid var(--border);">
+    <div>insertadas: <span class="fg-display">{{ import_summary.inserted }}</span> · duplicadas: <span class="fg-display">{{ import_summary.skipped_dup }}</span> · errores: <span class="fg-display">{{ import_summary.error_count }}</span></div>
+    {% if import_summary.errors %}
+    <ul class="mt-2 accent-red">
+      {% for e in import_summary.errors %}<li>· {{ e }}</li>{% endfor %}
+      {% if import_summary.error_count > import_summary.errors|length %}<li>· …</li>{% endif %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
 <section class="mb-12 sm:mb-16 max-w-xl">
   <div class="label mb-4">Cambiar contraseña</div>
   <form method="post" action="/profile/password" class="space-y-6">

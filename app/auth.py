@@ -1,16 +1,19 @@
+import csv
+import io
 import os
 import secrets
+from datetime import datetime, timezone
 from pathlib import Path
 
 import bcrypt
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, File, status
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
+from app.models import Project, TimeEntry, User
 from app.demo import is_demo_user
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -119,23 +122,31 @@ def logout(request: Request):
     return RedirectResponse("/login", status_code=303)
 
 
+def _profile_ctx(
+    db: Session,
+    user: User,
+    *,
+    message: str | None = None,
+    error: str | None = None,
+    import_summary: dict | None = None,
+) -> dict:
+    from app.views import _sidebar_projects
+    return {
+        "user": user,
+        "message": message,
+        "error": error,
+        "active": None,
+        "sidebar_projects": _sidebar_projects(db, user),
+        "import_summary": import_summary,
+    }
+
+
 @router.get("/profile", response_class=HTMLResponse)
 def profile_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    from app.views import _sidebar_projects
-    return templates.TemplateResponse(
-        request,
-        "profile.html",
-        {
-            "user": user,
-            "message": None,
-            "error": None,
-            "active": None,
-            "sidebar_projects": _sidebar_projects(db, user),
-        },
-    )
+    return templates.TemplateResponse(request, "profile.html", _profile_ctx(db, user))
 
 
 @router.post("/profile/password")
@@ -149,25 +160,28 @@ def change_password(
     user = get_current_user(request, db)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    ctx = {"user": user, "message": None, "error": None, "active": None}
     if is_demo_user(user):
-        ctx["error"] = "Acción deshabilitada en modo demo"
-        from app.views import _sidebar_projects
-        ctx["sidebar_projects"] = _sidebar_projects(db, user)
-        return templates.TemplateResponse(request, "profile.html", ctx, status_code=403)
+        return templates.TemplateResponse(
+            request,
+            "profile.html",
+            _profile_ctx(db, user, error="Acción deshabilitada en modo demo"),
+            status_code=403,
+        )
+    error = None
+    message = None
     if not verify_password(current_password, user.password_hash):
-        ctx["error"] = "Contraseña actual incorrecta"
+        error = "Contraseña actual incorrecta"
     elif len(new_password_) < 8:
-        ctx["error"] = "La nueva contraseña debe tener al menos 8 caracteres"
+        error = "La nueva contraseña debe tener al menos 8 caracteres"
     elif new_password_ != confirm_password:
-        ctx["error"] = "Las contraseñas no coinciden"
+        error = "Las contraseñas no coinciden"
     else:
         user.password_hash = hash_password(new_password_)
         db.commit()
-        ctx["message"] = "Contraseña actualizada"
-    from app.views import _sidebar_projects
-    ctx["sidebar_projects"] = _sidebar_projects(db, user)
-    return templates.TemplateResponse(request, "profile.html", ctx)
+        message = "Contraseña actualizada"
+    return templates.TemplateResponse(
+        request, "profile.html", _profile_ctx(db, user, message=message, error=error)
+    )
 
 
 @router.post("/profile/token/rotate")
@@ -180,6 +194,175 @@ def rotate_token(request: Request, db: Session = Depends(get_db)):
     user.api_token = new_api_token()
     db.commit()
     return RedirectResponse("/profile", status_code=303)
+
+
+CSV_HEADER = ["project", "task", "start", "end", "note"]
+
+
+def _parse_csv_datetime(value: str) -> datetime:
+    v = (value or "").strip()
+    if not v:
+        raise ValueError("empty datetime")
+    if v.endswith("Z"):
+        v = v[:-1] + "+00:00"
+    dt = datetime.fromisoformat(v)
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+@router.get("/profile/entries/export")
+def export_entries_csv(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
+    rows = (
+        db.query(TimeEntry, Project.name)
+        .join(Project, Project.id == TimeEntry.project_id)
+        .filter(TimeEntry.user_id == user.id)
+        .order_by(TimeEntry.start_time.asc())
+        .all()
+    )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(CSV_HEADER)
+    for entry, project_name in rows:
+        writer.writerow([
+            project_name,
+            entry.task,
+            entry.start_time.replace(tzinfo=timezone.utc).isoformat(),
+            entry.end_time.replace(tzinfo=timezone.utc).isoformat() if entry.end_time else "",
+            entry.note or "",
+        ])
+    buf.seek(0)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    filename = f"time-entries-{user.username}-{stamp}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/profile/entries/import")
+async def import_entries_csv(
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    user = get_current_user(request, db)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    if is_demo_user(user):
+        return templates.TemplateResponse(
+            request,
+            "profile.html",
+            _profile_ctx(db, user, error="Acción deshabilitada en modo demo"),
+            status_code=403,
+        )
+
+    try:
+        raw = (await file.read()).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return templates.TemplateResponse(
+            request,
+            "profile.html",
+            _profile_ctx(db, user, error="El archivo debe estar en UTF-8"),
+            status_code=400,
+        )
+
+    reader = csv.DictReader(io.StringIO(raw))
+    missing = [h for h in ("project", "task", "start") if h not in (reader.fieldnames or [])]
+    if missing:
+        return templates.TemplateResponse(
+            request,
+            "profile.html",
+            _profile_ctx(
+                db,
+                user,
+                error=f"Cabeceras obligatorias ausentes: {', '.join(missing)}",
+            ),
+            status_code=400,
+        )
+
+    project_cache: dict[str, Project | None] = {}
+    inserted = 0
+    skipped_dup = 0
+    errors: list[str] = []
+
+    for idx, row in enumerate(reader, start=2):
+        project_name = (row.get("project") or "").strip()
+        task = (row.get("task") or "").strip()
+        start_raw = (row.get("start") or "").strip()
+        end_raw = (row.get("end") or "").strip()
+        note = (row.get("note") or "").strip() or None
+
+        if not project_name or not task or not start_raw:
+            errors.append(f"fila {idx}: faltan campos obligatorios")
+            continue
+
+        if project_name not in project_cache:
+            q = db.query(Project).filter(Project.name == project_name)
+            if not user.is_admin:
+                q = q.filter(Project.user_id == user.id)
+            project_cache[project_name] = q.first()
+        project = project_cache[project_name]
+        if project is None:
+            errors.append(f"fila {idx}: proyecto '{project_name}' no encontrado")
+            continue
+
+        try:
+            start_dt = _parse_csv_datetime(start_raw)
+            end_dt = _parse_csv_datetime(end_raw) if end_raw else None
+        except ValueError:
+            errors.append(f"fila {idx}: fecha inválida")
+            continue
+        if end_dt is not None and end_dt < start_dt:
+            errors.append(f"fila {idx}: end < start")
+            continue
+
+        dup = (
+            db.query(TimeEntry.id)
+            .filter(
+                TimeEntry.user_id == user.id,
+                TimeEntry.project_id == project.id,
+                TimeEntry.start_time == start_dt,
+            )
+            .first()
+        )
+        if dup is not None:
+            skipped_dup += 1
+            continue
+
+        db.add(
+            TimeEntry(
+                user_id=user.id,
+                project_id=project.id,
+                task=task,
+                note=note,
+                start_time=start_dt,
+                end_time=end_dt,
+            )
+        )
+        inserted += 1
+
+    if inserted:
+        db.commit()
+
+    summary = {
+        "inserted": inserted,
+        "skipped_dup": skipped_dup,
+        "errors": errors[:20],
+        "error_count": len(errors),
+    }
+    message = f"Importadas {inserted} · duplicadas {skipped_dup} · errores {len(errors)}"
+    return templates.TemplateResponse(
+        request,
+        "profile.html",
+        _profile_ctx(db, user, message=message, import_summary=summary),
+    )
 
 
 @router.post("/api/auth/login")
