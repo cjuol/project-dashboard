@@ -3,13 +3,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import get_current_user
 from app.database import get_db
-from app.models import Project, TimeEntry
+from app.models import Project, TimeEntry, User
 
 router = APIRouter(tags=["views"])
 
@@ -32,28 +34,77 @@ def _fmt_hours(minutes: int) -> str:
     return f"{hours:02d}:{mins:02d}"
 
 
-def _fmt_dt(value: datetime | None) -> str:
+def _as_utc_iso(value: datetime) -> str:
+    aware = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+    return aware.isoformat()
+
+
+def _fmt_dt(value: datetime | None) -> Markup | str:
     if value is None:
         return "—"
-    return value.strftime("%Y-%m-%d %H:%M")
+    iso = _as_utc_iso(value)
+    fallback = value.strftime("%Y-%m-%d %H:%M")
+    return Markup(f'<time datetime="{iso}" class="local-time">{fallback}</time>')
+
+
+def _fmt_date(value: datetime | None) -> Markup | str:
+    if value is None:
+        return "—"
+    iso = _as_utc_iso(value)
+    fallback = value.strftime("%Y-%m-%d")
+    return Markup(f'<time datetime="{iso}" class="local-date">{fallback}</time>')
 
 
 templates.env.filters["hours"] = _fmt_hours
 templates.env.filters["dt"] = _fmt_dt
+templates.env.filters["dt_date"] = _fmt_date
+
+
+def _sidebar_projects(db: Session, user: User, active_project_id: int | None = None) -> list[dict]:
+    q = db.query(Project)
+    if not user.is_admin:
+        q = q.filter(Project.user_id == user.id)
+    items = q.order_by(Project.updated_at.desc()).limit(50).all()
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "status": p.status.value,
+            "is_current": p.id == active_project_id,
+        }
+        for p in items
+    ]
 
 
 @router.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, db: Session = Depends(get_db)):
+def dashboard(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    all_ = bool(request.query_params.get("all"))
+    user = get_current_user(request, db)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
     now = _now()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=today_start.weekday())
     month_start = today_start.replace(day=1)
 
-    projects = db.query(Project).order_by(Project.updated_at.desc()).all()
-    entries = db.query(TimeEntry).all()
+    global_view = user.is_admin and all_
+
+    pq = db.query(Project)
+    eq = db.query(TimeEntry)
+    if not global_view:
+        pq = pq.filter(Project.user_id == user.id)
+        eq = eq.filter(TimeEntry.user_id == user.id)
+
+    projects = pq.order_by(Project.updated_at.desc()).all()
+    entries = eq.all()
 
     today = week = month = 0
     per_project_total: dict[int, int] = defaultdict(int)
+    per_project_week: dict[int, int] = defaultdict(int)
     per_project_last: dict[int, datetime] = {}
 
     for entry in entries:
@@ -63,6 +114,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
             today += minutes
         if entry.start_time >= week_start:
             week += minutes
+            per_project_week[entry.project_id] += minutes
         if entry.start_time >= month_start:
             month += minutes
         ref = entry.end_time or entry.start_time
@@ -83,43 +135,52 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         for p in projects
     ]
 
-    recent = (
-        db.query(TimeEntry)
-        .order_by(TimeEntry.start_time.desc())
-        .limit(10)
-        .all()
-    )
     project_by_id = {p.id: p for p in projects}
-    recent_rows = [
+
+    week_bars_src = sorted(
+        [(pid, mins) for pid, mins in per_project_week.items() if pid in project_by_id],
+        key=lambda kv: kv[1],
+        reverse=True,
+    )[:6]
+    max_week = week_bars_src[0][1] if week_bars_src else 0
+    kpi_week_bars = [
         {
-            "id": e.id,
-            "project_id": e.project_id,
-            "project_name": project_by_id[e.project_id].name
-            if e.project_id in project_by_id
-            else "?",
-            "task": e.task,
-            "note": e.note,
-            "start_time": e.start_time,
-            "end_time": e.end_time,
-            "duration": _entry_minutes(e, now) if e.end_time else None,
+            "id": pid,
+            "name": project_by_id[pid].name,
+            "minutes": mins,
+            "pct": int(mins * 100 / max_week) if max_week else 0,
         }
-        for e in recent
+        for pid, mins in week_bars_src
     ]
 
-    active = db.scalars(
-        select(TimeEntry).where(TimeEntry.end_time.is_(None))
-    ).first()
-    active_payload = None
-    if active is not None:
-        active_payload = {
-            "id": active.id,
-            "project_id": active.project_id,
-            "project_name": project_by_id.get(active.project_id).name
-            if project_by_id.get(active.project_id)
-            else "?",
-            "task": active.task,
-            "start_time": active.start_time.isoformat(),
-        }
+    status_split = {"active": 0, "paused": 0, "archived": 0}
+    for p in projects:
+        status_split[p.status.value] = status_split.get(p.status.value, 0) + 1
+
+    stale_cutoff = now - timedelta(days=14)
+    stale_count = sum(
+        1
+        for p in projects
+        if p.status.value == "active"
+        and (per_project_last.get(p.id) is None or per_project_last[p.id] < stale_cutoff)
+    )
+
+    active_entries = (
+        db.query(TimeEntry)
+        .filter(TimeEntry.end_time.is_(None), TimeEntry.user_id == user.id)
+        .order_by(TimeEntry.start_time.desc())
+        .all()
+    )
+    active_payload = []
+    for a in active_entries:
+        ap = project_by_id.get(a.project_id) or db.get(Project, a.project_id)
+        active_payload.append({
+            "id": a.id,
+            "project_id": a.project_id,
+            "project_name": ap.name if ap else "?",
+            "task": a.task,
+            "start_time": a.start_time.isoformat(),
+        })
 
     return templates.TemplateResponse(
         request,
@@ -133,8 +194,13 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
             ),
             "total_projects": len(projects),
             "projects": project_cards,
-            "recent": recent_rows,
+            "kpi_week_bars": kpi_week_bars,
+            "status_split": status_split,
+            "stale_count": stale_count,
             "active": active_payload,
+            "user": user,
+            "global_view": global_view,
+            "sidebar_projects": _sidebar_projects(db, user),
         },
     )
 
@@ -143,18 +209,20 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
 def project_detail(
     project_id: int, request: Request, db: Session = Depends(get_db)
 ):
+    user = get_current_user(request, db)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
     project = db.get(Project, project_id)
-    if project is None:
+    if project is None or (project.user_id != user.id and not user.is_admin):
         raise HTTPException(status_code=404, detail="Project not found")
 
     now = _now()
     week_start = now - timedelta(days=7)
-    entries = (
-        db.query(TimeEntry)
-        .filter(TimeEntry.project_id == project_id)
-        .order_by(TimeEntry.start_time.desc())
-        .all()
-    )
+    eq = db.query(TimeEntry).filter(TimeEntry.project_id == project_id)
+    if not user.is_admin:
+        eq = eq.filter(TimeEntry.user_id == user.id)
+    entries = eq.order_by(TimeEntry.start_time.desc()).all()
 
     total = week = 0
     by_task: dict[str, int] = defaultdict(int)
@@ -168,6 +236,7 @@ def project_detail(
         entry_rows.append(
             {
                 "id": entry.id,
+                "project_id": project_id,
                 "task": entry.task,
                 "note": entry.note,
                 "start_time": entry.start_time,
@@ -178,17 +247,22 @@ def project_detail(
 
     top_tasks = sorted(by_task.items(), key=lambda kv: kv[1], reverse=True)[:5]
 
-    active = db.scalars(
-        select(TimeEntry).where(TimeEntry.end_time.is_(None))
-    ).first()
-    active_here = active is not None and active.project_id == project_id
-    active_payload = None
-    if active_here:
-        active_payload = {
-            "id": active.id,
-            "task": active.task,
-            "start_time": active.start_time.isoformat(),
+    actives_all = (
+        db.query(TimeEntry)
+        .filter(TimeEntry.end_time.is_(None), TimeEntry.user_id == user.id)
+        .order_by(TimeEntry.start_time.desc())
+        .all()
+    )
+    active_payload = [
+        {
+            "id": a.id,
+            "project_id": a.project_id,
+            "project_name": project.name if a.project_id == project_id else "?",
+            "task": a.task,
+            "start_time": a.start_time.isoformat(),
         }
+        for a in actives_all
+    ]
 
     return templates.TemplateResponse(
         request,
@@ -212,5 +286,52 @@ def project_detail(
             },
             "entries": entry_rows,
             "active": active_payload,
+            "user": user,
+            "sidebar_projects": _sidebar_projects(db, user, active_project_id=project_id),
+        },
+    )
+
+
+@router.get("/admin/users", response_class=HTMLResponse)
+def admin_users_page(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin only")
+
+    rows = db.query(User).order_by(User.id).all()
+    project_counts: dict[int, int] = defaultdict(int)
+    entry_counts: dict[int, int] = defaultdict(int)
+    for pid, uid in db.query(Project.id, Project.user_id).all():
+        project_counts[uid] += 1
+    for uid, count in (
+        db.query(TimeEntry.user_id, TimeEntry.id).all()
+    ):
+        entry_counts[uid] += 1
+
+    users_view = [
+        {
+            "id": u.id,
+            "username": u.username,
+            "email": u.email,
+            "is_admin": u.is_admin,
+            "is_self": u.id == user.id,
+            "created_at": u.created_at,
+            "project_count": project_counts.get(u.id, 0),
+            "entry_count": entry_counts.get(u.id, 0),
+        }
+        for u in rows
+    ]
+
+    return templates.TemplateResponse(
+        request,
+        "admin_users.html",
+        {
+            "user": user,
+            "users": users_view,
+            "active": None,
+            "sidebar_projects": _sidebar_projects(db, user),
+            "sidebar_active": "users",
         },
     )

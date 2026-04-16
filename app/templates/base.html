@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>{% block title %}Project Dashboard{% endblock %}</title>
+<title>{% block title %}Panel de Proyectos{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link
@@ -25,8 +25,38 @@ tailwind.config = {
 };
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script>
+  (function() {
+    try {
+      var t = localStorage.getItem('theme') || 'dark';
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+  function toggleTheme() {
+    var cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    var next = cur === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) {}
+  }
+  function localizeTimes(root) {
+    var pad = function(n) { return String(n).padStart(2, '0'); };
+    (root || document).querySelectorAll('time.local-time').forEach(function(el) {
+      var d = new Date(el.getAttribute('datetime'));
+      if (isNaN(d)) return;
+      el.textContent = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    });
+    (root || document).querySelectorAll('time.local-date').forEach(function(el) {
+      var d = new Date(el.getAttribute('datetime'));
+      if (isNaN(d)) return;
+      el.textContent = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function() {
+    localizeTimes();
+  });
+</script>
 <style>
-  :root {
+  :root, [data-theme="dark"] {
     --bg:         #000000;
     --surface:    #0b110d;
     --border:     rgba(124,245,178,0.28);
@@ -38,6 +68,19 @@ tailwind.config = {
     --red:   #FF2A32;
     --green: #7CF5B2;
     --amber: #FFC43D;
+  }
+  [data-theme="light"] {
+    --bg:         #ffffff;
+    --surface:    #f5f5f0;
+    --border:     rgba(0,0,0,0.18);
+    --border-hi:  rgba(0,0,0,0.5);
+    --fg-display: #000000;
+    --fg-primary: #000000;
+    --fg-secondary: #1f7a4d;
+    --fg-disabled:  #8a8a8a;
+    --red:   #D71921;
+    --green: #1f7a4d;
+    --amber: #B8860B;
   }
   html, body { background: var(--bg); color: var(--fg-primary); }
   body { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 400; letter-spacing: 0.005em; -webkit-font-smoothing: antialiased; }
@@ -70,6 +113,13 @@ tailwind.config = {
   .btn-solid { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; padding: 8px 14px; background: var(--fg-display); color: var(--bg); border: 0; }
   .btn-solid:hover { background: var(--fg-primary); }
   .btn-danger { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; padding: 8px 14px; background: var(--red); color: var(--fg-display); border: 0; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 7px; border: 1px solid var(--border); color: var(--fg-primary); background: transparent; cursor: pointer; line-height: 0; }
+  .icon-btn:hover { border-color: var(--fg-primary); color: var(--fg-display); }
+  .icon-btn.danger:hover { border-color: var(--red); color: var(--red); }
+  .icon-btn svg { display: block; }
+  .icon-btn-sm { padding: 5px; }
+  [data-theme="dark"] .theme-icon-dark { display: none; }
+  [data-theme="light"] .theme-icon-light { display: none; }
   .input { background: transparent; border: 0; border-bottom: 1px solid var(--border); padding: 10px 0; font-family: 'Space Mono', monospace; color: var(--fg-display); font-size: 13px; width: 100%; }
   .input:focus { outline: 0; border-color: var(--fg-display); }
   .link { color: var(--fg-primary); text-decoration: none; }
@@ -82,24 +132,88 @@ tailwind.config = {
   table.data td:not(:first-child), table.data th:not(:first-child) { padding-left: 24px; }
   table.data tr:last-child td { border-bottom: 0; }
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: calc(100vh - 64px); }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .sidebar { display: none; } }
+  .sidebar { border-right: 1px solid var(--border); padding: 24px 0; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
+  .sidebar-section { padding: 0 20px; margin-bottom: 20px; }
+  .sidebar-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 20px; font-family: 'Space Mono', monospace; font-size: 12px; color: var(--fg-primary); text-decoration: none; border-left: 2px solid transparent; }
+  .sidebar-link:hover { background: rgba(124,245,178,0.05); color: var(--fg-display); }
+  .sidebar-link.current { border-left-color: var(--fg-display); color: var(--fg-display); background: rgba(124,245,178,0.04); }
+  .sidebar-link .chip { font-size: 9px; padding: 1px 5px; letter-spacing: 0.12em; }
+  .sidebar-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 20px; margin-bottom: 10px; }
+  .sidebar-new { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 0.14em; color: var(--fg-secondary); text-transform: uppercase; cursor: pointer; background: transparent; border: 0; padding: 2px 4px; }
+  .sidebar-new:hover { color: var(--fg-display); }
+  .content-pad { padding: 32px 32px 48px; }
+  @media (max-width: 640px) { .content-pad { padding: 20px 16px 32px; } }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 640px) {
+    table.data th, table.data td { font-size: 12px; padding: 10px 0; }
+    table.data td:not(:first-child), table.data th:not(:first-child) { padding-left: 14px; }
+  }
 </style>
 </head>
 <body class="min-h-screen">
   <header class="divider-b">
-    <div class="max-w-6xl mx-auto px-8 py-5 flex items-center justify-between">
-      <a href="/" class="flex items-center gap-4">
+    <div class="px-4 sm:px-8 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-3 sm:gap-4">
         <span class="mono text-sm fg-display">[·]</span>
-        <span class="label">Project Dashboard</span>
+        <span class="label">Panel de Proyectos</span>
       </a>
-      {% block header_right %}{% endblock %}
+      <div class="flex items-center gap-3 sm:gap-6 flex-wrap justify-end">
+        {% block header_right %}{% endblock %}
+        {% if user is defined and user %}
+        <a href="/profile" class="label fg-disabled link" title="Perfil">{{ user.username }}{% if user.is_admin %} ·<span class="accent-green"> admin</span>{% endif %}</a>
+        <form method="post" action="/logout" class="inline">
+          <button type="submit" class="icon-btn" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </form>
+        {% endif %}
+        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Cambiar tema" onclick="toggleTheme()">
+          <svg class="theme-icon-light" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg class="theme-icon-dark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+      </div>
     </div>
   </header>
-  <main class="max-w-6xl mx-auto px-8 py-16">
-    {% block content %}{% endblock %}
-  </main>
-  <footer class="max-w-6xl mx-auto px-8 py-8">
-    <div class="label fg-disabled">v0.1 · localhost:8000</div>
+  <div class="{% if user is defined and user %}layout{% endif %}">
+    {% if user is defined and user %}
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <a href="/" class="label fg-disabled link">← Panel</a>
+      </div>
+      <div class="sidebar-heading">
+        <span class="label">Proyectos</span>
+        <button type="button" class="sidebar-new" onclick="if(location.pathname==='/'){window.dispatchEvent(new CustomEvent('open-new-project'));}else{location.href='/?new=1';}" title="Nuevo proyecto">+ NEW</button>
+      </div>
+      <nav class="mb-6">
+        {% if sidebar_projects is defined and sidebar_projects %}
+          {% for p in sidebar_projects %}
+          <a href="/projects/{{ p.id }}" class="sidebar-link{% if p.is_current %} current{% endif %}">
+            <span class="truncate">{{ p.name }}</span>
+            <span class="chip {{ p.status }}">{% if p.status == 'active' %}on{% elif p.status == 'paused' %}||{% else %}arc{% endif %}</span>
+          </a>
+          {% endfor %}
+        {% else %}
+          <div class="sidebar-section label fg-disabled">sin proyectos</div>
+        {% endif %}
+      </nav>
+      {% if user.is_admin %}
+      <div class="sidebar-heading"><span class="label">Admin</span></div>
+      <a href="/admin/users" class="sidebar-link{% if sidebar_active is defined and sidebar_active == 'users' %} current{% endif %}">
+        <span>Gestión usuarios</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+      </a>
+      {% endif %}
+    </aside>
+    {% endif %}
+    <main class="{% if user is defined and user %}content-pad{% else %}max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-16{% endif %}">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  <footer class="px-4 sm:px-8 py-6 sm:py-8 divider-t">
+    <div class="label fg-disabled">v0.2 · localhost:8000</div>
   </footer>
 </body>
 </html>

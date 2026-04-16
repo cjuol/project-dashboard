@@ -1,29 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Dashboard · Project Dashboard{% endblock %}
+{% block title %}Panel · Panel de Proyectos{% endblock %}
 
 {% block header_right %}
 {% include "components/active_timer.html" %}
 {% endblock %}
 
 {% block content %}
-<section class="grid grid-cols-12 gap-8 items-end mb-24">
+<section class="grid grid-cols-12 gap-6 sm:gap-8 items-end mb-12 sm:mb-24">
   <div class="col-span-12 md:col-span-7">
-    <div class="label mb-6">Today</div>
-    <div class="display text-[120px] leading-none fg-display tracking-tight">{{ today_minutes | hours }}</div>
+    <div class="label mb-3 sm:mb-6">Hoy</div>
+    <div class="display text-[72px] sm:text-[96px] md:text-[120px] leading-none fg-display tracking-tight">{{ today_minutes | hours }}</div>
   </div>
 
-  <div class="col-span-12 md:col-span-5 space-y-6">
+  <div class="col-span-12 md:col-span-5 space-y-4 sm:space-y-6">
     <div class="flex items-baseline justify-between divider-b pb-3">
-      <span class="label">Week</span>
-      <span class="mono text-lg fg-display">{{ week_minutes | hours }}</span>
+      <span class="label">Semana</span>
+      <span class="mono text-base sm:text-lg fg-display">{{ week_minutes | hours }}</span>
     </div>
     <div class="flex items-baseline justify-between divider-b pb-3">
-      <span class="label">Month</span>
-      <span class="mono text-lg fg-display">{{ month_minutes | hours }}</span>
+      <span class="label">Mes</span>
+      <span class="mono text-base sm:text-lg fg-display">{{ month_minutes | hours }}</span>
     </div>
     <div class="flex items-baseline justify-between">
-      <span class="label">Projects</span>
-      <span class="mono text-lg">
+      <span class="label">Proyectos</span>
+      <span class="mono text-base sm:text-lg">
         <span class="fg-display">{{ active_projects }}</span>
         <span class="fg-disabled">/ {{ total_projects }}</span>
       </span>
@@ -31,38 +31,39 @@
   </div>
 </section>
 
-<section class="mb-24">
-  <div class="flex items-center justify-between mb-8">
-    <div class="flex items-center gap-4">
-      <span class="label">Projects</span>
+<section class="mb-12 sm:mb-24">
+  <div class="flex items-center justify-between mb-6 sm:mb-8 gap-3">
+    <div class="flex items-center gap-3 sm:gap-4 flex-wrap">
+      <span class="label">Proyectos</span>
       <span class="label fg-disabled">— {{ projects | length }} total</span>
     </div>
     <button
       x-data=""
       @click="$dispatch('open-new-project')"
-      class="btn-ghost"
-    >+ New</button>
+      class="btn-ghost shrink-0"
+    >+ Nuevo</button>
   </div>
 
   <div
     x-data="newProjectForm()"
+    x-init="if (new URLSearchParams(window.location.search).get('new')) { open = true; $nextTick(() => $refs.name.focus()); }"
     @open-new-project.window="open = true; $nextTick(() => $refs.name.focus())"
     x-show="open"
     x-cloak
-    class="mb-8 pb-8 divider-b"
+    class="mb-6 sm:mb-8 pb-6 sm:pb-8 divider-b"
   >
     <div class="grid grid-cols-12 gap-6">
       <div class="col-span-12 md:col-span-4">
-        <div class="label mb-2">Name</div>
-        <input x-ref="name" x-model="form.name" placeholder="project-name" class="input" @keydown.enter="submit()" />
+        <div class="label mb-2">Nombre</div>
+        <input x-ref="name" x-model="form.name" placeholder="nombre-proyecto" class="input" @keydown.enter="submit()" />
       </div>
       <div class="col-span-12 md:col-span-3">
         <div class="label mb-2">Stack</div>
         <input x-model="form.stack" placeholder="Python, FastAPI" class="input" @keydown.enter="submit()" />
       </div>
       <div class="col-span-12 md:col-span-4">
-        <div class="label mb-2">Description</div>
-        <input x-model="form.description" placeholder="optional" class="input" @keydown.enter="submit()" />
+        <div class="label mb-2">Descripción</div>
+        <input x-model="form.description" placeholder="opcional" class="input" @keydown.enter="submit()" />
       </div>
       <div class="col-span-12 md:col-span-1 flex items-end gap-2">
         <button @click="submit()" class="btn-solid">OK</button>
@@ -74,46 +75,135 @@
 
   {% if projects %}
   <div>
-    <div class="grid grid-cols-12 gap-6 label fg-secondary py-3 divider-b">
+    <div class="hidden md:grid grid-cols-12 gap-6 label fg-secondary py-3 divider-b">
       <div class="col-span-1">#</div>
-      <div class="col-span-4">Name</div>
-      <div class="col-span-3">Stack</div>
-      <div class="col-span-1">Status</div>
+      <div class="col-span-4">Nombre</div>
+      <div class="col-span-2">Stack</div>
+      <div class="col-span-1">Estado</div>
       <div class="col-span-2 text-right">Total</div>
-      <div class="col-span-1 text-right">Last</div>
+      <div class="col-span-1 text-right">Última</div>
+      <div class="col-span-1 text-right">Acciones</div>
     </div>
     {% for project in projects %}
-    <a href="/projects/{{ project.id }}" class="grid grid-cols-12 gap-6 py-5 divider-b items-center link hover:bg-white/[0.02]">
-      <div class="col-span-1 mono text-xs fg-disabled">{{ "%03d" | format(project.id) }}</div>
-      <div class="col-span-4">
+    <div class="relative md:grid md:grid-cols-12 gap-4 md:gap-6 py-4 md:py-5 divider-b md:items-center hover:bg-white/[0.02]">
+      <a href="/projects/{{ project.id }}" class="absolute inset-0" aria-label="{{ project.name }}"></a>
+
+      {# mobile layout #}
+      <div class="md:hidden flex items-start justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="mono text-[10px] fg-disabled">{{ "%03d" | format(project.id) }}</span>
+            <span class="chip {{ project.status }}">{% if project.status == 'active' %}activo{% elif project.status == 'paused' %}pausado{% else %}archivado{% endif %}</span>
+          </div>
+          <div class="fg-display text-base truncate">{{ project.name }}</div>
+          {% if project.description %}
+          <div class="fg-secondary text-xs mt-1 truncate">{{ project.description }}</div>
+          {% endif %}
+          <div class="mono text-[10px] fg-disabled mt-2 flex gap-3 flex-wrap">
+            {% if project.stack %}<span>{{ project.stack }}</span>{% endif %}
+            <span>{{ project.last_activity | dt_date if project.last_activity else '—' }}</span>
+          </div>
+        </div>
+        <div class="flex flex-col items-end gap-2 shrink-0 relative z-10">
+          <span class="mono text-base fg-display">{{ project.total_minutes | hours }}</span>
+          <div class="flex gap-2">
+            <button type="button" onclick='event.stopPropagation(); openEditProject({{ project.id }})' class="icon-btn icon-btn-sm" aria-label="Editar">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+            </button>
+            <button type="button" onclick='event.stopPropagation(); deleteProject({{ project.id }}, {{ project.name | tojson }})' class="icon-btn icon-btn-sm danger" aria-label="Eliminar">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a2 2 0 012-2h2a2 2 0 012 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {# desktop layout #}
+      <div class="hidden md:block col-span-1 mono text-xs fg-disabled">{{ "%03d" | format(project.id) }}</div>
+      <div class="hidden md:block col-span-4">
         <div class="fg-display text-base">{{ project.name }}</div>
         {% if project.description %}
         <div class="fg-secondary text-xs mt-1">{{ project.description }}</div>
         {% endif %}
       </div>
-      <div class="col-span-3 mono text-xs fg-secondary">{{ project.stack or '—' }}</div>
-      <div class="col-span-1"><span class="chip {{ project.status }}">{{ project.status }}</span></div>
-      <div class="col-span-2 text-right mono text-base fg-display">{{ project.total_minutes | hours }}</div>
-      <div class="col-span-1 text-right mono text-[10px] fg-disabled">{{ (project.last_activity | dt).split(' ')[0] if project.last_activity else '—' }}</div>
-    </a>
+      <div class="hidden md:block col-span-2 mono text-xs fg-secondary">{{ project.stack or '—' }}</div>
+      <div class="hidden md:block col-span-1"><span class="chip {{ project.status }}">{% if project.status == 'active' %}activo{% elif project.status == 'paused' %}pausado{% else %}archivado{% endif %}</span></div>
+      <div class="hidden md:block col-span-2 text-right mono text-base fg-display">{{ project.total_minutes | hours }}</div>
+      <div class="hidden md:block col-span-1 text-right mono text-[10px] fg-disabled">{{ project.last_activity | dt_date if project.last_activity else '—' }}</div>
+      <div class="hidden md:flex col-span-1 justify-end gap-2 relative z-10">
+        <button type="button" onclick='event.stopPropagation(); openEditProject({{ project.id }})' class="icon-btn icon-btn-sm" title="Editar" aria-label="Editar">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+        </button>
+        <button type="button" onclick='event.stopPropagation(); deleteProject({{ project.id }}, {{ project.name | tojson }})' class="icon-btn icon-btn-sm danger" title="Eliminar" aria-label="Eliminar">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a2 2 0 012-2h2a2 2 0 012 2v2"/></svg>
+        </button>
+      </div>
+    </div>
     {% endfor %}
   </div>
   {% else %}
   <div class="py-20 text-center">
-    <div class="label fg-disabled mb-4">[ EMPTY ]</div>
-    <p class="fg-secondary text-sm">No projects yet. Create one above or via CLI.</p>
+    <div class="label fg-disabled mb-4">[ VACÍO ]</div>
+    <p class="fg-secondary text-sm">Sin proyectos todavía. Crea uno arriba o por CLI.</p>
   </div>
   {% endif %}
 </section>
 
-<section>
-  <div class="flex items-center justify-between mb-8">
-    <span class="label">Recent activity</span>
-    <span class="label fg-disabled">{{ recent | length }} entries</span>
+{% include "components/edit_project_modal.html" %}
+{% include "components/edit_entry_modal.html" %}
+
+<section class="mb-12 sm:mb-24">
+  <div class="flex items-center justify-between mb-6 sm:mb-8">
+    <span class="label">KPIs · Proyectos</span>
+    <span class="label fg-disabled">semana en curso</span>
   </div>
-  {% with rows=recent, show_project=True, show_actions=False %}
-    {% include "components/time_table.html" %}
-  {% endwith %}
+
+  <div class="grid grid-cols-12 gap-6 sm:gap-8">
+    <div class="col-span-12 md:col-span-8">
+      <div class="label fg-secondary mb-4">Tiempo por proyecto · semana</div>
+      {% if kpi_week_bars %}
+        {% for b in kpi_week_bars %}
+        <div class="grid grid-cols-12 gap-3 py-3 divider-b items-center">
+          <div class="col-span-5 sm:col-span-4 truncate fg-primary text-sm">
+            <a href="/projects/{{ b.id }}" class="link">{{ b.name }}</a>
+          </div>
+          <div class="col-span-5 sm:col-span-6">
+            <div class="h-[3px] bg-white/5"><div class="h-full bg-white/90" style="width: {{ b.pct }}%;"></div></div>
+          </div>
+          <div class="col-span-2 text-right mono text-sm fg-display">{{ b.minutes | hours }}</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="py-10 text-center label fg-disabled">[ SIN REGISTROS ESTA SEMANA ]</div>
+      {% endif %}
+    </div>
+
+    <div class="col-span-12 md:col-span-4 space-y-6">
+      <div>
+        <div class="label fg-secondary mb-3">Estado</div>
+        <div class="space-y-3">
+          <div class="flex items-baseline justify-between divider-b pb-2">
+            <span class="mono text-xs"><span class="dot" style="background: var(--green); margin-right: 8px;"></span>Activos</span>
+            <span class="mono text-lg fg-display">{{ status_split.active }}</span>
+          </div>
+          <div class="flex items-baseline justify-between divider-b pb-2">
+            <span class="mono text-xs"><span class="dot" style="background: var(--amber); margin-right: 8px;"></span>Pausados</span>
+            <span class="mono text-lg fg-display">{{ status_split.paused }}</span>
+          </div>
+          <div class="flex items-baseline justify-between divider-b pb-2">
+            <span class="mono text-xs"><span class="dot" style="background: var(--fg-disabled); margin-right: 8px;"></span>Archivados</span>
+            <span class="mono text-lg fg-display">{{ status_split.archived }}</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="label fg-secondary mb-3">Sin actividad ≥14d</div>
+        <div class="flex items-baseline gap-3">
+          <span class="display text-4xl fg-display">{{ stale_count }}</span>
+          <span class="mono text-xs fg-disabled">activos inactivos</span>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <script>
@@ -124,7 +214,7 @@ function newProjectForm() {
     form: { name: '', stack: '', description: '' },
     async submit() {
       this.error = '';
-      if (!this.form.name) { this.error = 'name required'; return; }
+      if (!this.form.name) { this.error = 'nombre requerido'; return; }
       const res = await fetch('/api/projects', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
