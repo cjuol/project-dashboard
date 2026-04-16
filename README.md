@@ -23,7 +23,15 @@ Requiere Docker y Docker Compose.
 docker compose up -d --build
 ```
 
-La app queda en `http://localhost:8000`. La base de datos vive en `./data/dashboard.db`.
+La app queda en `http://localhost:8084`. La base de datos vive en `./data/dashboard.db`.
+
+Instancia DEMO pública (opcional, reseteada cada 24h):
+
+```bash
+docker compose -f docker-compose.demo.yml up -d --build
+```
+
+Queda en `http://localhost:8085` con el user `demo` / `demo1234` precargado.
 
 ## Uso del CLI
 

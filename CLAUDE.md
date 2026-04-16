@@ -27,7 +27,7 @@ When work concludes (feature done, user signals end, conversation wrap-up), run:
 - **Multiple active sessions allowed.** Each `start` opens a new timer without blocking others. Inspect all with `cli.py status`. Stop the latest with `cli.py stop`, or a specific one with `cli.py stop --id <N>`.
 - **Skip for trivial work.** Don't track single-command changes, quick questions, typo fixes.
 - **Re-start on topic change.** If the session shifts to a substantially different task, stop + start fresh.
-- **API dependency.** Requires container running at `http://localhost:8000`. If unreachable, warn the user and skip tracking — don't retry silently.
+- **API dependency.** Requires the API reachable at `$DASHBOARD_URL` (default `http://localhost:8084` for local PROD container, or `https://dashboard.cjuol.es` for remote). If unreachable, warn the user and skip tracking — don't retry silently.
 - **Don't announce tracking.** Just run it. No need to tell the user "I started the timer" unless they ask.
 
 ## Working on other projects

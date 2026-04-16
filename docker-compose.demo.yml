@@ -1,9 +1,11 @@
+name: dashboard-demo
+
 services:
   dashboard-demo:
     build: .
     container_name: dashboard-demo
     ports:
-      - "8001:8000"
+      - "8085:8000"
     volumes:
       - ./data-demo:/app/data
     environment:
