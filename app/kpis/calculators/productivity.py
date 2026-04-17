@@ -59,6 +59,8 @@ def productivity(
 
     total_sessions = abandoned + regular + focus
 
+    minutes_per_hour_list = [minutes_per_hour.get(h, 0) for h in range(24)]
+
     if total_sessions == 0:
         return ProductivityResponse(
             total_minutes=0,
@@ -72,6 +74,7 @@ def productivity(
             focus_sessions=0,
             best_hour_of_day=None,
             hour_distribution=HourDistribution(morning=0, afternoon=0, evening=0, night=0),
+            minutes_per_hour=[0] * 24,
         )
 
     best_hour = max(minutes_per_hour.items(), key=lambda kv: kv[1])[0] if minutes_per_hour else None
@@ -92,4 +95,5 @@ def productivity(
         focus_sessions=focus,
         best_hour_of_day=best_hour,
         hour_distribution=HourDistribution(**dist),
+        minutes_per_hour=minutes_per_hour_list,
     )

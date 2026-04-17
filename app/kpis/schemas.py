@@ -28,6 +28,7 @@ class ProductivityResponse(BaseModel):
 
     best_hour_of_day: int | None
     hour_distribution: HourDistribution
+    minutes_per_hour: list[int]  # length 24; index = 0-23 local hour
 
 
 class ProjectHealthStatus(str, enum.Enum):
