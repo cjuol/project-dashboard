@@ -11,6 +11,9 @@ data-demo/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
 .idea/
 .vscode/
 .claude/

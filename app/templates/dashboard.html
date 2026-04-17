@@ -206,7 +206,173 @@
   </div>
 </section>
 
+<section id="kpis-overview" class="mb-12 sm:mb-24">
+  <div class="flex items-baseline justify-between mb-6 sm:mb-8 flex-wrap gap-3">
+    <div class="flex items-center gap-3 sm:gap-4 flex-wrap">
+      <span class="label">KPIs overview</span>
+      <span class="label fg-disabled">última semana · últimos 30d</span>
+    </div>
+    <a href="/kpis" class="label link fg-secondary hover:fg-display">ver detalle →</a>
+  </div>
+
+  <div class="grid grid-cols-12 gap-6 sm:gap-8">
+
+    <div x-data="kpiTileFocus()" x-init="init()" class="col-span-12 sm:col-span-6 md:col-span-3 divider-t pt-4 sm:pt-5">
+      <div class="flex items-baseline justify-between mb-2">
+        <span class="label">Foco · 7d</span>
+        <a href="/kpis#productivity" class="mono text-[10px] fg-disabled link hover:fg-display">detalle →</a>
+      </div>
+      <template x-if="loading"><div class="display text-4xl fg-disabled pulse">··</div></template>
+      <template x-if="!loading && error"><div class="mono text-[10px] accent-red" x-text="error"></div></template>
+      <template x-if="!loading && !error && data && data.total_sessions === 0">
+        <div class="mono text-xs fg-disabled py-2">sin sesiones</div>
+      </template>
+      <template x-if="!loading && !error && data && data.total_sessions > 0">
+        <div>
+          <div class="display text-5xl fg-display" x-text="Math.round(data.focus_ratio * 100) + '%'"></div>
+          <div class="mono text-[10px] fg-disabled mt-1" x-text="data.focus_sessions + ' / ' + data.total_sessions + ' sesiones'"></div>
+        </div>
+      </template>
+    </div>
+
+    <div x-data="kpiTileStreaks()" x-init="init()" class="col-span-12 sm:col-span-6 md:col-span-3 divider-t pt-4 sm:pt-5">
+      <div class="flex items-baseline justify-between mb-2">
+        <span class="label">Racha</span>
+        <a href="/kpis#patterns" class="mono text-[10px] fg-disabled link hover:fg-display">detalle →</a>
+      </div>
+      <template x-if="loading"><div class="display text-4xl fg-disabled pulse">··</div></template>
+      <template x-if="!loading && error"><div class="mono text-[10px] accent-red" x-text="error"></div></template>
+      <template x-if="!loading && !error && data">
+        <div class="flex items-baseline gap-4">
+          <div>
+            <div class="display text-5xl fg-display" x-text="data.current_streak_days"></div>
+            <div class="mono text-[10px] fg-disabled mt-1">actual</div>
+          </div>
+          <div>
+            <div class="mono text-xl fg-secondary" x-text="data.longest_streak_days"></div>
+            <div class="mono text-[10px] fg-disabled mt-1">máxima</div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div x-data="kpiTileStale()" x-init="init()" class="col-span-12 md:col-span-3 divider-t pt-4 sm:pt-5">
+      <div class="flex items-baseline justify-between mb-2">
+        <span class="label">Inactivos</span>
+        <a href="/kpis#projects" class="mono text-[10px] fg-disabled link hover:fg-display">detalle →</a>
+      </div>
+      <template x-if="loading"><div class="display text-2xl fg-disabled pulse">··</div></template>
+      <template x-if="!loading && error"><div class="mono text-[10px] accent-red" x-text="error"></div></template>
+      <template x-if="!loading && !error && top.length === 0">
+        <div class="mono text-xs fg-disabled py-2">todos activos</div>
+      </template>
+      <template x-for="row in top" :key="row.project_id">
+        <div class="flex items-baseline justify-between py-1">
+          <a :href="'/projects/' + row.project_id" class="fg-primary text-sm link truncate" x-text="row.project_name"></a>
+          <span class="mono text-[11px] fg-disabled" x-text="(row.days_since_last_activity ?? '—') + 'd'"></span>
+        </div>
+      </template>
+    </div>
+
+    <div x-data="kpiTileHeatmap()" x-init="init()" class="col-span-12 md:col-span-3 divider-t pt-4 sm:pt-5">
+      <div class="flex items-baseline justify-between mb-2">
+        <span class="label">Heatmap · 7d</span>
+        <a href="/kpis#patterns" class="mono text-[10px] fg-disabled link hover:fg-display">detalle →</a>
+      </div>
+      <template x-if="loading"><div class="display text-2xl fg-disabled pulse">··</div></template>
+      <template x-if="!loading && error"><div class="mono text-[10px] accent-red" x-text="error"></div></template>
+      <template x-if="!loading && !error">
+        <div class="grid gap-[2px]" style="grid-template-columns: 1rem repeat(24, minmax(0, 1fr));">
+          <div></div>
+          <template x-for="h in 24" :key="'mh'+h"><div></div></template>
+          <template x-for="dow in 7" :key="'md'+dow">
+            <template x-if="true">
+              <div class="contents">
+                <div class="mono text-[8px] fg-disabled self-center" x-text="['M','T','W','T','F','S','S'][dow-1]"></div>
+                <template x-for="h in 24" :key="'mc'+dow+':'+h">
+                  <div class="aspect-square" :class="intensity(dow-1, h-1)"></div>
+                </template>
+              </div>
+            </template>
+          </template>
+        </div>
+      </template>
+    </div>
+
+  </div>
+</section>
+
 <script>
+async function _kpiFetch(path) {
+  const res = await fetch(path, { credentials: 'include' });
+  if (!res.ok) throw new Error('[' + res.status + '] ' + (await res.text()));
+  return await res.json();
+}
+function _rangeParam(days) {
+  const to = new Date();
+  const from = new Date(to.getTime() - days * 86400000);
+  return '?from=' + from.toISOString().replace('Z', '') + '&to=' + to.toISOString().replace('Z', '');
+}
+
+function kpiTileFocus() {
+  return {
+    loading: true, error: null, data: null,
+    async init() {
+      try { this.data = await _kpiFetch('/api/kpis/productivity' + _rangeParam(7)); }
+      catch (e) { this.error = e.message; }
+      finally { this.loading = false; }
+    },
+  };
+}
+function kpiTileStreaks() {
+  return {
+    loading: true, error: null, data: null,
+    async init() {
+      try { this.data = await _kpiFetch('/api/kpis/patterns' + _rangeParam(30)); }
+      catch (e) { this.error = e.message; }
+      finally { this.loading = false; }
+    },
+  };
+}
+function kpiTileStale() {
+  return {
+    loading: true, error: null, top: [],
+    async init() {
+      try {
+        const data = await _kpiFetch('/api/kpis/projects-health');
+        this.top = data
+          .filter(p => p.status !== 'active')
+          .sort((a, b) => (b.days_since_last_activity ?? 0) - (a.days_since_last_activity ?? 0))
+          .slice(0, 3);
+      } catch (e) { this.error = e.message; }
+      finally { this.loading = false; }
+    },
+  };
+}
+function kpiTileHeatmap() {
+  return {
+    loading: true, error: null, byKey: {}, maxValue: 0,
+    async init() {
+      try {
+        const data = await _kpiFetch('/api/kpis/patterns' + _rangeParam(7));
+        for (const c of (data.heatmap || [])) {
+          this.byKey[c.day_of_week + ':' + c.hour] = c.minutes;
+          if (c.minutes > this.maxValue) this.maxValue = c.minutes;
+        }
+      } catch (e) { this.error = e.message; }
+      finally { this.loading = false; }
+    },
+    intensity(dow, h) {
+      const v = this.byKey[dow + ':' + h] || 0;
+      if (v === 0 || this.maxValue === 0) return 'bg-white/[0.03]';
+      const r = v / this.maxValue;
+      if (r > 0.75) return 'bg-emerald-400/90';
+      if (r > 0.50) return 'bg-emerald-500/80';
+      if (r > 0.25) return 'bg-emerald-600/70';
+      return 'bg-emerald-800/60';
+    },
+  };
+}
 function newProjectForm() {
   return {
     open: false,

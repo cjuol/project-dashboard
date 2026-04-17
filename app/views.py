@@ -291,6 +291,24 @@ def project_detail(
     )
 
 
+@router.get("/kpis", response_class=HTMLResponse)
+def kpis_page(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    pq = db.query(Project).filter(Project.user_id == user.id).order_by(Project.name)
+    projects = [{"id": p.id, "name": p.name} for p in pq.all()]
+    return templates.TemplateResponse(
+        request,
+        "kpis.html",
+        {
+            "user": user,
+            "projects": projects,
+            "sidebar_projects": _sidebar_projects(db, user),
+        },
+    )
+
+
 @router.get("/admin/users", response_class=HTMLResponse)
 def admin_users_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)

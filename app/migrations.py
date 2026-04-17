@@ -94,3 +94,13 @@ def run_migrations(engine: Engine, db: Session) -> None:
     _add_user_id_column(engine, "projects", owner.id)
     _add_user_id_column(engine, "time_entries", owner.id)
     _backfill_user_ids(engine, owner.id)
+
+    # KPIs Phase 6: add category + estimated_minutes. Idempotent on re-boot.
+    from scripts.migrate_add_kpis_fields import (
+        migrate as migrate_kpis_fields,
+        print_summary,
+    )
+
+    summary = migrate_kpis_fields(engine)
+    if summary:
+        print_summary(summary)

@@ -8,6 +8,7 @@ from app.demo import is_demo_mode
 from app.migrations import run_migrations
 from app.readme_sync import sync_from_readme
 from app.routers import projects, time_entries, users
+from app.kpis.router import router as kpis_router
 from app import auth, views
 
 
@@ -41,6 +42,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(projects.router)
 app.include_router(time_entries.router)
+app.include_router(kpis_router)
 app.include_router(views.router)
 
 

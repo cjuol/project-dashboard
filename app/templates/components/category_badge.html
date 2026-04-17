@@ -1,0 +1,23 @@
+{#
+  Usage: {% import "components/category_badge.html" as cat %}
+         {{ cat.badge(row.category) }}
+
+  Tailwind classes are intentionally static literals — the Play CDN
+  JIT needs them to appear verbatim in source to include them in the
+  compiled stylesheet.
+#}
+{% macro badge(value) -%}
+  {% set cls = {
+    'backend':  'bg-emerald-900/40  border-emerald-600/40 text-emerald-300',
+    'frontend': 'bg-sky-900/40      border-sky-600/40     text-sky-300',
+    'debug':    'bg-red-900/40      border-red-600/40     text-red-300',
+    'docs':     'bg-slate-800/60    border-slate-500/40   text-slate-300',
+    'testing':  'bg-amber-900/40    border-amber-600/40   text-amber-300',
+    'meetings': 'bg-violet-900/40   border-violet-600/40  text-violet-300',
+    'research': 'bg-fuchsia-900/40  border-fuchsia-600/40 text-fuchsia-300',
+    'devops':   'bg-orange-900/40   border-orange-600/40  text-orange-300',
+    'refactor': 'bg-teal-900/40     border-teal-600/40    text-teal-300',
+    'other':    'bg-zinc-800/60     border-zinc-500/40    text-zinc-400',
+  } %}
+  <span class="mono text-[10px] uppercase tracking-wide px-1.5 py-0.5 border rounded-sm {{ cls.get(value, cls['other']) }}">{{ value }}</span>
+{%- endmacro %}

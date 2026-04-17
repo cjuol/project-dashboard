@@ -1,0 +1,560 @@
+{% extends "base.html" %}
+{% block title %}KPIs · Panel de Proyectos{% endblock %}
+
+{% block header_right %}
+{% include "components/active_timer.html" %}
+{% endblock %}
+
+{% block content %}
+<div x-data="kpisPage()" x-init="init()">
+
+<nav class="mb-6 sm:mb-8">
+  <a href="/" class="label fg-disabled link">← Panel</a>
+</nav>
+
+<section class="mb-6 sm:mb-8">
+  <div class="flex items-center gap-3 sm:gap-4 mb-3 sm:mb-4 flex-wrap">
+    <span class="label">KPIs</span>
+    <span class="label fg-disabled" x-text="rangeLabel()"></span>
+  </div>
+  <h1 class="display text-4xl sm:text-5xl md:text-6xl fg-display leading-none tracking-tight">
+    Analítica
+  </h1>
+</section>
+
+<div class="sticky top-0 z-20 py-3 mb-8 sm:mb-12 divider-b" style="background: var(--bg);">
+  <div class="grid grid-cols-12 gap-3 sm:gap-6 items-end">
+    <div class="col-span-12 md:col-span-4">
+      <div class="label mb-2">Proyecto</div>
+      <select x-model="filters.project_id" class="input">
+        <option value="">todos</option>
+        {% for p in projects %}
+        <option value="{{ p.id }}">{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-span-7 md:col-span-3">
+      <div class="label mb-2">Rango</div>
+      <select x-model="filters.range_preset" class="input">
+        <option value="7d">últimos 7d</option>
+        <option value="30d">últimos 30d</option>
+        <option value="90d">últimos 90d</option>
+        <option value="365d">últimos 365d</option>
+        <option value="custom">personalizado</option>
+      </select>
+    </div>
+    <template x-if="filters.range_preset === 'custom'">
+      <div class="contents">
+        <div class="col-span-6 md:col-span-2">
+          <div class="label mb-2">Desde</div>
+          <input type="date" x-model="filters.custom_from" class="input" />
+        </div>
+        <div class="col-span-6 md:col-span-2">
+          <div class="label mb-2">Hasta</div>
+          <input type="date" x-model="filters.custom_to" class="input" />
+        </div>
+      </div>
+    </template>
+    <div class="col-span-5 md:col-span-1 flex justify-end">
+      <span
+        class="mono text-[10px] fg-disabled"
+        x-text="anyLoading() ? '⟳ cargando' : ''"
+      ></span>
+    </div>
+  </div>
+
+  <nav class="flex items-center gap-4 sm:gap-6 mt-4 flex-wrap">
+    <a href="#productivity" class="label link fg-secondary hover:fg-display">Productividad</a>
+    <a href="#projects" class="label link fg-secondary hover:fg-display">Proyectos</a>
+    <a href="#estimation" class="label link fg-secondary hover:fg-display">Estimación</a>
+    <a href="#patterns" class="label link fg-secondary hover:fg-display">Patrones</a>
+  </nav>
+</div>
+
+<!-- ═══ PRODUCTIVITY ═══ -->
+<section id="productivity" class="mb-16 sm:mb-24 scroll-mt-40">
+  <div class="flex items-baseline justify-between mb-6 sm:mb-8 flex-wrap gap-2">
+    <span class="label">Productividad y foco</span>
+    <span class="label fg-disabled" x-show="blocks.productivity.loading">cargando…</span>
+  </div>
+  <template x-if="blocks.productivity.error">
+    <p class="mono text-xs accent-red" x-text="blocks.productivity.error"></p>
+  </template>
+  <template x-if="!blocks.productivity.loading && blocks.productivity.data && blocks.productivity.data.total_sessions === 0">
+    <div class="py-16 text-center label fg-disabled">[ SIN SESIONES EN ESTA VENTANA ]</div>
+  </template>
+  <template x-if="blocks.productivity.data && blocks.productivity.data.total_sessions > 0">
+    <div class="grid grid-cols-12 gap-6 sm:gap-8">
+      <div class="col-span-12 md:col-span-4 space-y-6">
+        <div>
+          <div class="label fg-secondary mb-2">Foco</div>
+          <div class="display text-6xl fg-display" x-text="pct(blocks.productivity.data.focus_ratio)"></div>
+          <div class="mono text-xs fg-disabled mt-1" x-text="blocks.productivity.data.focus_sessions + ' de ' + blocks.productivity.data.total_sessions + ' sesiones'"></div>
+        </div>
+        <div>
+          <div class="label fg-secondary mb-2">Sesión media</div>
+          <div class="mono text-3xl fg-display" x-text="blocks.productivity.data.avg_session_minutes + ' min'"></div>
+        </div>
+        <div>
+          <div class="label fg-secondary mb-2">Abandonadas</div>
+          <div class="mono text-3xl fg-display" x-text="pct(blocks.productivity.data.abandoned_ratio)"></div>
+          <div class="mono text-xs fg-disabled mt-1" x-text="blocks.productivity.data.abandoned_sessions + ' <10 min'"></div>
+        </div>
+        <div>
+          <div class="label fg-secondary mb-2">Mejor hora</div>
+          <div class="mono text-3xl fg-display" x-text="(blocks.productivity.data.best_hour_of_day ?? '--').toString().padStart(2,'0') + ':00'"></div>
+        </div>
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="label fg-secondary mb-2">Franja horaria</div>
+        <canvas x-ref="chartHourDist" class="w-full" style="max-height: 280px;"></canvas>
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="label fg-secondary mb-2">Minutos por hora (0-23)</div>
+        <canvas x-ref="chartHourBars" class="w-full" style="max-height: 280px;"></canvas>
+      </div>
+    </div>
+  </template>
+</section>
+
+<!-- ═══ PROJECTS HEALTH ═══ -->
+<section id="projects" class="mb-16 sm:mb-24 scroll-mt-40">
+  <div class="flex items-baseline justify-between mb-6 sm:mb-8 flex-wrap gap-2">
+    <span class="label">Salud de proyectos</span>
+    <span class="label fg-disabled" x-show="blocks.projects_health.loading">cargando…</span>
+  </div>
+  <template x-if="blocks.projects_health.error">
+    <p class="mono text-xs accent-red" x-text="blocks.projects_health.error"></p>
+  </template>
+  <template x-if="!blocks.projects_health.loading && (!blocks.projects_health.data || blocks.projects_health.data.length === 0)">
+    <div class="py-16 text-center label fg-disabled">[ SIN PROYECTOS ]</div>
+  </template>
+  <template x-if="blocks.projects_health.data && blocks.projects_health.data.length > 0">
+    <div class="grid grid-cols-12 gap-6 sm:gap-8">
+      <div class="col-span-12 md:col-span-8 table-scroll">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Proyecto</th>
+              <th class="text-right">Días sin actividad</th>
+              <th class="text-right">Min 30d</th>
+              <th class="text-right">%</th>
+              <th class="text-right">Cons. 7/30d</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="row in blocks.projects_health.data" :key="row.project_id">
+              <tr>
+                <td x-text="row.project_name"></td>
+                <td class="num text-right" x-text="row.days_since_last_activity ?? '—'"></td>
+                <td class="num text-right" x-text="row.total_minutes_last_30d"></td>
+                <td class="num text-right" x-text="pct(row.percentage_of_total_last_30d)"></td>
+                <td class="num text-right" x-text="row.consistency_last_7d + ' / ' + row.consistency_last_30d"></td>
+                <td><span class="chip" :class="statusChip(row.status)" x-text="row.status"></span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="label fg-secondary mb-2">Distribución 30d</div>
+        <canvas x-ref="chartProjectsPie" class="w-full" style="max-height: 280px;"></canvas>
+      </div>
+    </div>
+  </template>
+</section>
+
+<!-- ═══ ESTIMATION ═══ -->
+<section id="estimation" class="mb-16 sm:mb-24 scroll-mt-40">
+  <div class="flex items-baseline justify-between mb-6 sm:mb-8 flex-wrap gap-2">
+    <span class="label">Estimación</span>
+    <span class="label fg-disabled" x-show="blocks.estimation.loading">cargando…</span>
+  </div>
+  <template x-if="blocks.estimation.error">
+    <p class="mono text-xs accent-red" x-text="blocks.estimation.error"></p>
+  </template>
+  <template x-if="blocks.estimation.data && Object.keys(blocks.estimation.data.avg_minutes_by_category || {}).length === 0 && (blocks.estimation.data.top_5_expensive_tasks || []).length === 0">
+    <div class="py-16 text-center label fg-disabled">[ SIN DATOS ]</div>
+  </template>
+  <template x-if="blocks.estimation.data && (Object.keys(blocks.estimation.data.avg_minutes_by_category || {}).length > 0 || (blocks.estimation.data.top_5_expensive_tasks || []).length > 0)">
+    <div class="grid grid-cols-12 gap-6 sm:gap-8">
+      <div class="col-span-12 md:col-span-5">
+        <div class="label fg-secondary mb-2">Minutos medios · categoría</div>
+        <canvas x-ref="chartCategoryAvg" class="w-full" style="max-height: 320px;"></canvas>
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="label fg-secondary mb-2">Top 5 tareas</div>
+        <template x-if="(blocks.estimation.data.top_5_expensive_tasks || []).length === 0">
+          <div class="mono text-xs fg-disabled py-3">(sin tareas)</div>
+        </template>
+        <template x-for="t in blocks.estimation.data.top_5_expensive_tasks" :key="t.task + ':' + t.project_name">
+          <div class="flex items-baseline justify-between py-2 divider-b gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="fg-primary text-sm truncate" x-text="t.task"></div>
+              <div class="mono text-[10px] fg-disabled" x-text="t.project_name"></div>
+            </div>
+            <div class="mono text-sm fg-display" x-text="t.total_minutes + ' min'"></div>
+          </div>
+        </template>
+      </div>
+      <div class="col-span-12 md:col-span-3">
+        <div class="label fg-secondary mb-2">Precisión estimaciones</div>
+        <template x-if="blocks.estimation.data.estimation_accuracy.entries_with_estimation === 0">
+          <div class="mono text-xs fg-disabled py-3">sin estimaciones en rango</div>
+        </template>
+        <template x-if="blocks.estimation.data.estimation_accuracy.entries_with_estimation > 0">
+          <div>
+            <div class="mono text-xs fg-disabled mb-1" x-text="blocks.estimation.data.estimation_accuracy.entries_with_estimation + ' entradas'"></div>
+            <div class="mono text-2xl" :class="deviationColor(blocks.estimation.data.estimation_accuracy.avg_deviation_percent)" x-text="signedPct(blocks.estimation.data.estimation_accuracy.avg_deviation_percent)"></div>
+            <div class="mono text-[10px] fg-disabled mb-4">+ te pasaste · − sobreestimaste</div>
+            <template x-for="[cat, dev] in Object.entries(blocks.estimation.data.estimation_accuracy.by_category || {})" :key="cat">
+              <div class="flex items-baseline justify-between py-1">
+                <span class="mono text-[11px] fg-secondary" x-text="cat"></span>
+                <span class="mono text-xs" :class="deviationColor(dev)" x-text="signedPct(dev)"></span>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+</section>
+
+<!-- ═══ PATTERNS ═══ -->
+<section id="patterns" class="mb-16 sm:mb-24 scroll-mt-40">
+  <div class="flex items-baseline justify-between mb-6 sm:mb-8 flex-wrap gap-2">
+    <span class="label">Patrones</span>
+    <span class="label fg-disabled" x-show="blocks.patterns.loading">cargando…</span>
+  </div>
+  <template x-if="blocks.patterns.error">
+    <p class="mono text-xs accent-red" x-text="blocks.patterns.error"></p>
+  </template>
+  <template x-if="blocks.patterns.data">
+    <div class="space-y-8 sm:space-y-12">
+      <div class="grid grid-cols-12 gap-6 sm:gap-8">
+        <div class="col-span-6 md:col-span-3">
+          <div class="label fg-secondary mb-2">Racha actual</div>
+          <div class="display text-5xl fg-display" x-text="blocks.patterns.data.current_streak_days"></div>
+          <div class="mono text-xs fg-disabled mt-1">días consecutivos</div>
+        </div>
+        <div class="col-span-6 md:col-span-3">
+          <div class="label fg-secondary mb-2">Racha máxima</div>
+          <div class="display text-5xl fg-display" x-text="blocks.patterns.data.longest_streak_days"></div>
+          <div class="mono text-xs fg-disabled mt-1">histórica</div>
+        </div>
+        <div class="col-span-6 md:col-span-3">
+          <div class="label fg-secondary mb-2">Días trabajados</div>
+          <div class="display text-5xl fg-display" x-text="blocks.patterns.data.days_worked_last_30d"></div>
+          <div class="mono text-xs fg-disabled mt-1" x-text="'de ' + (blocks.patterns.data.days_worked_last_30d + blocks.patterns.data.days_not_worked_last_30d) + ' · últimos 30d'"></div>
+        </div>
+        <div class="col-span-6 md:col-span-3">
+          <div class="label fg-secondary mb-2">Días libres</div>
+          <div class="display text-5xl fg-display" x-text="blocks.patterns.data.days_not_worked_last_30d"></div>
+          <div class="mono text-xs fg-disabled mt-1">últimos 30d</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="label fg-secondary mb-3">Heatmap · cuándo trabajas</div>
+        <div x-data="heatmapCtl({cells: []})" x-init="$watch(() => blocks.patterns.data && blocks.patterns.data.heatmap, v => { cells = v || []; rebuild(); })" class="heatmap">
+          <div class="grid gap-[2px]" style="grid-template-columns: 2rem repeat(24, minmax(10px, 1fr));">
+            <div></div>
+            <template x-for="h in 24" :key="'hp'+h">
+              <div class="mono text-[9px] fg-disabled text-center" x-text="String(h-1).padStart(2,'0')"></div>
+            </template>
+            <template x-for="dow in 7" :key="'dp'+dow">
+              <template x-if="true">
+                <div class="contents">
+                  <div class="mono text-[9px] fg-disabled self-center" x-text="['Mo','Tu','We','Th','Fr','Sa','Su'][dow-1]"></div>
+                  <template x-for="h in 24" :key="'cp'+dow+':'+h">
+                    <div
+                      class="aspect-square border border-white/[0.02]"
+                      :class="intensityClass(dow-1, h-1)"
+                      :title="cellTitle(dow-1, h-1)"
+                    ></div>
+                  </template>
+                </div>
+              </template>
+            </template>
+          </div>
+          <div x-show="maxValue === 0" class="mono text-[10px] fg-disabled mt-3 text-center">
+            [ SIN ACTIVIDAD EN LA VENTANA ]
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="label fg-secondary mb-3">Mediana de hueco entre sesiones · por proyecto</div>
+        <template x-if="Object.keys(blocks.patterns.data.median_gap_between_sessions_hours || {}).length === 0">
+          <div class="mono text-xs fg-disabled py-3">(sin datos)</div>
+        </template>
+        <template x-for="[name, hours] in Object.entries(blocks.patterns.data.median_gap_between_sessions_hours || {}).sort((a,b) => a[1]-b[1])" :key="name">
+          <div class="flex items-baseline justify-between py-2 divider-b">
+            <span class="fg-primary text-sm" x-text="name"></span>
+            <span class="mono text-sm fg-display" x-text="hours + ' h'"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+  </template>
+</section>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+<script>
+window.heatmapCtl = window.heatmapCtl || function(initial) {
+  return {
+    cells: initial.cells || [],
+    byKey: {},
+    maxValue: 0,
+    init() {
+      this.rebuild();
+    },
+    rebuild() {
+      this.byKey = {};
+      this.maxValue = 0;
+      for (const c of (this.cells || [])) {
+        this.byKey[`${c.day_of_week}:${c.hour}`] = c.minutes;
+        if (c.minutes > this.maxValue) this.maxValue = c.minutes;
+      }
+    },
+    valueAt(dow, h) { return this.byKey[`${dow}:${h}`] || 0; },
+    intensityClass(dow, h) {
+      const v = this.valueAt(dow, h);
+      if (v === 0 || this.maxValue === 0) return 'bg-white/[0.03]';
+      const r = v / this.maxValue;
+      if (r > 0.75) return 'bg-emerald-400/90';
+      if (r > 0.50) return 'bg-emerald-500/80';
+      if (r > 0.25) return 'bg-emerald-600/70';
+      return 'bg-emerald-800/60';
+    },
+    cellTitle(dow, h) {
+      const v = this.valueAt(dow, h);
+      const day = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][dow];
+      return `${day} ${String(h).padStart(2,'0')}:00 · ${v} min`;
+    },
+  };
+};
+
+function kpisPage() {
+  return {
+    filters: {
+      project_id: '',
+      range_preset: '30d',
+      custom_from: '',
+      custom_to: '',
+    },
+    blocks: {
+      productivity:    { data: null, loading: false, error: null },
+      projects_health: { data: null, loading: false, error: null },
+      estimation:      { data: null, loading: false, error: null },
+      patterns:        { data: null, loading: false, error: null },
+    },
+    charts: {},
+    init() {
+      const hash = (window.location.hash || '').slice(1);
+      if (hash) { setTimeout(() => document.getElementById(hash)?.scrollIntoView(), 200); }
+      this.refresh();
+      this.$watch('filters', () => this.refresh(), { deep: true });
+    },
+    anyLoading() {
+      return Object.values(this.blocks).some(b => b.loading);
+    },
+    rangeLabel() {
+      const p = this.filters.range_preset;
+      if (p === '7d') return 'últimos 7 días';
+      if (p === '30d') return 'últimos 30 días';
+      if (p === '90d') return 'últimos 90 días';
+      if (p === '365d') return 'últimos 365 días';
+      if (p === 'custom') return 'personalizado';
+      return '';
+    },
+    computeRange() {
+      const to = new Date();
+      let from = null;
+      if (this.filters.range_preset === 'custom') {
+        if (this.filters.custom_from) from = new Date(this.filters.custom_from + 'T00:00:00');
+        if (this.filters.custom_to) to.setTime(new Date(this.filters.custom_to + 'T23:59:59').getTime());
+      } else {
+        const days = parseInt(this.filters.range_preset, 10);
+        from = new Date(to.getTime() - days * 86400000);
+      }
+      return {
+        from: from ? from.toISOString().replace('Z', '') : null,
+        to: to.toISOString().replace('Z', ''),
+      };
+    },
+    buildParams(extra = {}) {
+      const r = this.computeRange();
+      const qs = new URLSearchParams();
+      if (r.from) qs.set('from', r.from);
+      if (r.to) qs.set('to', r.to);
+      if (this.filters.project_id) qs.set('project_id', this.filters.project_id);
+      for (const [k, v] of Object.entries(extra)) qs.set(k, v);
+      return qs.toString();
+    },
+    async fetchBlock(name, path, {sendRange = true} = {}) {
+      const b = this.blocks[name];
+      b.loading = true;
+      b.error = null;
+      try {
+        const qs = sendRange ? '?' + this.buildParams() : '';
+        const res = await fetch(path + qs, { credentials: 'include' });
+        if (!res.ok) throw new Error(`[${res.status}] ${await res.text()}`);
+        b.data = await res.json();
+      } catch (err) {
+        b.error = err.message;
+      } finally {
+        b.loading = false;
+      }
+    },
+    async refresh() {
+      await Promise.all([
+        this.fetchBlock('productivity', '/api/kpis/productivity'),
+        this.fetchBlock('projects_health', '/api/kpis/projects-health', {sendRange: false}),
+        this.fetchBlock('estimation', '/api/kpis/estimation'),
+        this.fetchBlock('patterns', '/api/kpis/patterns'),
+      ]);
+      this.$nextTick(() => this.renderCharts());
+    },
+    renderCharts() {
+      if (typeof Chart === 'undefined') {
+        setTimeout(() => this.renderCharts(), 200);
+        return;
+      }
+      this.renderHourDistribution();
+      this.renderHourBars();
+      this.renderProjectsPie();
+      this.renderCategoryAvg();
+    },
+    _destroy(name) {
+      if (this.charts[name]) { this.charts[name].destroy(); delete this.charts[name]; }
+    },
+    renderHourDistribution() {
+      const canvas = this.$refs.chartHourDist;
+      const data = this.blocks.productivity.data;
+      if (!canvas || !data || data.total_sessions === 0) return;
+      this._destroy('hourDist');
+      const d = data.hour_distribution;
+      this.charts.hourDist = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+          labels: ['mañana', 'tarde', 'noche', 'madrugada'],
+          datasets: [{
+            data: [d.morning, d.afternoon, d.evening, d.night],
+            backgroundColor: ['#7CF5B2', '#FFC43D', '#5FB58A', '#3FA874'],
+            borderColor: '#000',
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          animation: false,
+          plugins: { legend: { position: 'bottom', labels: { font: { family: 'Space Mono', size: 10 }, color: '#7CF5B2' } } },
+        },
+      });
+    },
+    renderHourBars() {
+      const canvas = this.$refs.chartHourBars;
+      const data = this.blocks.productivity.data;
+      if (!canvas || !data || data.total_sessions === 0) return;
+      this._destroy('hourBars');
+      this.charts.hourBars = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: Array.from({length: 24}, (_, i) => String(i).padStart(2, '0')),
+          datasets: [{
+            label: 'minutos',
+            data: data.minutes_per_hour,
+            backgroundColor: '#7CF5B2',
+          }],
+        },
+        options: {
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { font: { family: 'Space Mono', size: 9 }, color: '#3FA874' }, grid: { display: false } },
+            y: { ticks: { font: { family: 'Space Mono', size: 9 }, color: '#3FA874' }, grid: { color: 'rgba(124,245,178,0.08)' } },
+          },
+        },
+      });
+    },
+    renderProjectsPie() {
+      const canvas = this.$refs.chartProjectsPie;
+      const data = this.blocks.projects_health.data;
+      if (!canvas || !data || data.length === 0) return;
+      const filtered = data.filter(p => p.total_minutes_last_30d > 0);
+      if (filtered.length === 0) { this._destroy('projectsPie'); return; }
+      this._destroy('projectsPie');
+      const palette = ['#7CF5B2','#FFC43D','#5FB58A','#3FA874','#FF2A32','#A0E9C0','#BFAE7A','#6FD9C9','#D471F4','#2F8F60'];
+      this.charts.projectsPie = new Chart(canvas, {
+        type: 'pie',
+        data: {
+          labels: filtered.map(p => p.project_name),
+          datasets: [{
+            data: filtered.map(p => p.total_minutes_last_30d),
+            backgroundColor: filtered.map((_, i) => palette[i % palette.length]),
+            borderColor: '#000',
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          animation: false,
+          plugins: { legend: { position: 'bottom', labels: { font: { family: 'Space Mono', size: 10 }, color: '#7CF5B2' } } },
+        },
+      });
+    },
+    renderCategoryAvg() {
+      const canvas = this.$refs.chartCategoryAvg;
+      const data = this.blocks.estimation.data;
+      if (!canvas || !data) return;
+      const entries = Object.entries(data.avg_minutes_by_category || {}).sort((a,b) => b[1]-a[1]);
+      if (entries.length === 0) { this._destroy('catAvg'); return; }
+      this._destroy('catAvg');
+      this.charts.catAvg = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: entries.map(([c,_]) => c),
+          datasets: [{
+            label: 'min promedio',
+            data: entries.map(([_,v]) => v),
+            backgroundColor: '#7CF5B2',
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { font: { family: 'Space Mono', size: 10 }, color: '#3FA874' }, grid: { color: 'rgba(124,245,178,0.08)' } },
+            y: { ticks: { font: { family: 'Space Mono', size: 10 }, color: '#7CF5B2' }, grid: { display: false } },
+          },
+        },
+      });
+    },
+    pct(v) {
+      if (v == null) return '—';
+      return Math.round(v * 100) + '%';
+    },
+    signedPct(v) {
+      if (v == null) return '—';
+      const sign = v > 0 ? '+' : '';
+      return sign + v.toFixed(1) + '%';
+    },
+    statusChip(status) {
+      if (status === 'active') return 'active';
+      if (status === 'warming') return 'paused';
+      return 'archived';
+    },
+    deviationColor(v) {
+      if (v == null) return 'fg-disabled';
+      const abs = Math.abs(v);
+      if (abs < 15) return 'accent-green';
+      if (abs < 30) return 'accent-amber';
+      return 'accent-red';
+    },
+  };
+}
+</script>
+{% endblock %}
