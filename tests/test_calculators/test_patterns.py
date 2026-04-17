@@ -78,18 +78,16 @@ def test_days_worked_last_30d(db, frozen_time):
     assert result.days_not_worked_last_30d == 25
 
 
-def test_median_gap_per_project_uses_median_and_caps_at_168h(db, frozen_time):
+def test_median_gap_caps_outliers_at_168h(db, frozen_time):
+    """Second gap is 300h (>168), must be capped to 168 before entering
+    the median calculation."""
     user = make_user(db)
     project = make_project(db, user, name="alpha")
-    # Three sessions → two gaps. Second gap is 300h (>168), capped to 168.
-    # First session ends; next starts 2h later → gap=2h.
-    # Second session ends; third starts 300h later → gap capped to 168h.
-    # Median([2, 168]) = 85.0 — NOT the average (which would be 151).
     s1 = datetime(2026, 4, 1, 10, 0, tzinfo=TZ)
     e1 = s1 + timedelta(minutes=60)
     s2 = e1 + timedelta(hours=2)
     e2 = s2 + timedelta(minutes=60)
-    s3 = e2 + timedelta(hours=300)  # capped
+    s3 = e2 + timedelta(hours=300)  # will be capped to 168
     e3 = s3 + timedelta(minutes=60)
     for s, e in ((s1, e1), (s2, e2), (s3, e3)):
         make_entry(db, project, user, start=s, end=e)
@@ -102,7 +100,35 @@ def test_median_gap_per_project_uses_median_and_caps_at_168h(db, frozen_time):
             to_ts=datetime(2026, 5, 1, tzinfo=TZ),
         )
     assert "alpha" in result.median_gap_between_sessions_hours
+    # Gaps after cap: [2.0, 168.0]. Median = 85.0.
     assert result.median_gap_between_sessions_hours["alpha"] == pytest.approx(85.0)
+
+
+def test_median_gap_is_median_not_mean(db, frozen_time):
+    """Four sessions → three gaps [2, 2, 100]. Median = 2, mean = 34.67.
+    The response value must be 2.0 — proves median is used, not mean."""
+    user = make_user(db)
+    project = make_project(db, user, name="alpha")
+    s = datetime(2026, 4, 1, 10, 0, tzinfo=TZ)
+    # 4 sessions: gaps of 2h, 2h, 100h between them.
+    sessions = []
+    cursor = s
+    for gap_h in (None, 2, 2, 100):
+        if gap_h is not None:
+            cursor = sessions[-1][1] + timedelta(hours=gap_h)
+        end = cursor + timedelta(minutes=30)
+        sessions.append((cursor, end))
+    for start, end in sessions:
+        make_entry(db, project, user, start=start, end=end)
+    with frozen_time(NOW):
+        result = get_patterns(
+            db,
+            user_id=user.id,
+            project_id=None,
+            from_ts=datetime(2026, 3, 1, tzinfo=TZ),
+            to_ts=datetime(2026, 5, 1, tzinfo=TZ),
+        )
+    assert result.median_gap_between_sessions_hours["alpha"] == pytest.approx(2.0)
 
 
 def test_median_gap_absent_when_less_than_two_sessions(db, frozen_time):
