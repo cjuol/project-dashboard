@@ -163,6 +163,8 @@ def start_entry(
         task=payload.task,
         note=payload.note,
         start_time=_now(),
+        category=payload.category,
+        estimated_minutes=payload.estimated_minutes,
     )
     db.add(entry)
     db.commit()

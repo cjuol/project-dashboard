@@ -13,6 +13,19 @@ class ProjectStatus(str, enum.Enum):
     archived = "archived"
 
 
+class TimeEntryCategory(str, enum.Enum):
+    backend = "backend"
+    frontend = "frontend"
+    debug = "debug"
+    docs = "docs"
+    testing = "testing"
+    meetings = "meetings"
+    research = "research"
+    devops = "devops"
+    refactor = "refactor"
+    other = "other"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -71,6 +84,18 @@ class TimeEntry(Base):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     start_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     end_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    category: Mapped[TimeEntryCategory] = mapped_column(
+        Enum(
+            TimeEntryCategory,
+            native_enum=False,
+            values_callable=lambda E: [e.value for e in E],
+        ),
+        nullable=False,
+        default=TimeEntryCategory.other,
+        server_default="other",
+        index=True,
+    )
+    estimated_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )

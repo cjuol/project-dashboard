@@ -123,7 +123,26 @@
         <button @click="submitEntry()" class="btn-solid">Guardar</button>
         <button @click="showForm = false" class="btn-ghost">×</button>
       </div>
-      <div class="col-span-12">
+      <div class="col-span-6 md:col-span-3">
+        <div class="label mb-2">Categoría</div>
+        <select x-model="form.category" class="input">
+          <option value="backend">backend</option>
+          <option value="frontend">frontend</option>
+          <option value="debug">debug</option>
+          <option value="docs">docs</option>
+          <option value="testing">testing</option>
+          <option value="meetings">meetings</option>
+          <option value="research">research</option>
+          <option value="devops">devops</option>
+          <option value="refactor">refactor</option>
+          <option value="other">other</option>
+        </select>
+      </div>
+      <div class="col-span-6 md:col-span-3">
+        <div class="label mb-2">Estimación (min)</div>
+        <input x-model.number="form.estimated_minutes" type="number" min="0" placeholder="opcional" class="input" />
+      </div>
+      <div class="col-span-12 md:col-span-6">
         <div class="label mb-2">Nota</div>
         <input x-model="form.note" placeholder="opcional" class="input" />
       </div>
@@ -145,7 +164,7 @@ function projectPage(projectId) {
   return {
     showForm: false,
     error: '',
-    form: { task: '', note: '', start_time: '', end_time: '' },
+    form: { task: '', note: '', start_time: '', end_time: '', category: 'other', estimated_minutes: null },
     async startHere() {
       const task = prompt('¿Descripción de la tarea?');
       if (!task) return;
@@ -171,10 +190,14 @@ function projectPage(projectId) {
         this.error = '[ERROR] tarea, inicio y fin requeridos';
         return;
       }
+      const payload = { ...this.form };
+      if (payload.estimated_minutes === '' || payload.estimated_minutes === null) {
+        delete payload.estimated_minutes;
+      }
       const res = await fetch(`/api/projects/${projectId}/entries`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(this.form),
+        body: JSON.stringify(payload),
       });
       if (res.ok) { window.location.reload(); return; }
       this.error = `[ERROR ${res.status}] ${await res.text()}`;

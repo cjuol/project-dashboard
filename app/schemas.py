@@ -1,7 +1,7 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import ProjectStatus
+from app.models import ProjectStatus, TimeEntryCategory
 
 
 class ProjectBase(BaseModel):
@@ -37,6 +37,8 @@ class TimeEntryCreate(BaseModel):
     note: str | None = None
     start_time: datetime
     end_time: datetime | None = None
+    category: TimeEntryCategory = TimeEntryCategory.other
+    estimated_minutes: int | None = Field(default=None, ge=0)
 
 
 class TimeEntryUpdate(BaseModel):
@@ -44,11 +46,15 @@ class TimeEntryUpdate(BaseModel):
     note: str | None = None
     start_time: datetime | None = None
     end_time: datetime | None = None
+    category: TimeEntryCategory | None = None
+    estimated_minutes: int | None = Field(default=None, ge=0)
 
 
 class TimeEntryStart(BaseModel):
     task: str = Field(..., min_length=1, max_length=512)
     note: str | None = None
+    category: TimeEntryCategory = TimeEntryCategory.other
+    estimated_minutes: int | None = Field(default=None, ge=0)
 
 
 class TimeEntryStop(BaseModel):
@@ -66,6 +72,8 @@ class TimeEntryRead(BaseModel):
     end_time: datetime | None
     duration: int | None
     created_at: datetime
+    category: TimeEntryCategory
+    estimated_minutes: int | None
 
 
 class TaskBreakdown(BaseModel):

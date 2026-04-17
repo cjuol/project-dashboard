@@ -14,12 +14,31 @@ def test_factory_persists_tz_aware_entry(db):
     end = start + timedelta(minutes=45)
     entry = make_entry(db, project, user, task="smoke", start=start, end=end)
 
-    from app.models import TimeEntry
+    from app.models import TimeEntry, TimeEntryCategory
 
     rows = db.query(TimeEntry).all()
     assert len(rows) == 1
     assert rows[0].id == entry.id
     assert rows[0].task == "smoke"
+    assert rows[0].category == TimeEntryCategory.other
+    assert rows[0].estimated_minutes is None
+
+
+def test_factory_persists_category_and_estimate(db):
+    user = make_user(db)
+    project = make_project(db, user)
+    entry = make_entry(
+        db, project, user,
+        task="add endpoint",
+        category="backend",
+        estimated_minutes=90,
+    )
+
+    from app.models import TimeEntry, TimeEntryCategory
+
+    row = db.query(TimeEntry).filter_by(id=entry.id).one()
+    assert row.category == TimeEntryCategory.backend
+    assert row.estimated_minutes == 90
 
 
 def test_db_is_isolated_between_tests(db):

@@ -25,6 +25,25 @@
         <div class="label mb-2">Fin (local)</div>
         <input x-model="form.end_local" type="datetime-local" class="input" />
       </div>
+      <div class="col-span-12 md:col-span-6">
+        <div class="label mb-2">Categoría</div>
+        <select x-model="form.category" class="input">
+          <option value="backend">backend</option>
+          <option value="frontend">frontend</option>
+          <option value="debug">debug</option>
+          <option value="docs">docs</option>
+          <option value="testing">testing</option>
+          <option value="meetings">meetings</option>
+          <option value="research">research</option>
+          <option value="devops">devops</option>
+          <option value="refactor">refactor</option>
+          <option value="other">other</option>
+        </select>
+      </div>
+      <div class="col-span-12 md:col-span-6">
+        <div class="label mb-2">Estimación (min)</div>
+        <input x-model.number="form.estimated_minutes" type="number" min="0" class="input" />
+      </div>
       <div class="col-span-12">
         <div class="label mb-2">Nota</div>
         <input x-model="form.note" class="input" @keydown.enter="save()" />
@@ -57,7 +76,7 @@ function editEntryModal() {
   return {
     show: false,
     error: '',
-    form: { id: null, project_id: null, task: '', note: '', start_local: '', end_local: '' },
+    form: { id: null, project_id: null, task: '', note: '', start_local: '', end_local: '', category: 'other', estimated_minutes: null },
     async openFor(projectId, entryId) {
       this.error = '';
       const res = await fetch(`/api/projects/${projectId}/entries?limit=500`);
@@ -72,6 +91,8 @@ function editEntryModal() {
         note: e.note || '',
         start_local: _utcIsoToLocalInput(e.start_time),
         end_local: _utcIsoToLocalInput(e.end_time),
+        category: e.category || 'other',
+        estimated_minutes: e.estimated_minutes,
       };
       this.show = true;
     },
@@ -84,6 +105,8 @@ function editEntryModal() {
         note: this.form.note || null,
         start_time: _localInputToUtcIso(this.form.start_local),
         end_time: this.form.end_local ? _localInputToUtcIso(this.form.end_local) : null,
+        category: this.form.category || 'other',
+        estimated_minutes: (this.form.estimated_minutes === '' || this.form.estimated_minutes === null) ? null : this.form.estimated_minutes,
       };
       const res = await fetch(`/api/projects/${this.form.project_id}/entries/${this.form.id}`, {
         method: 'PUT',

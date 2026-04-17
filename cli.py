@@ -12,6 +12,11 @@ import requests
 BASE_URL = os.getenv("DASHBOARD_URL", "http://localhost:8000").rstrip("/")
 DATETIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%H:%M")
 
+CATEGORIES = (
+    "backend", "frontend", "debug", "docs", "testing",
+    "meetings", "research", "devops", "refactor", "other",
+)
+
 CONFIG_DIR = Path(
     os.getenv("DASHBOARD_CONFIG_DIR")
     or (Path.home() / ".config" / "project-dashboard")
@@ -137,11 +142,29 @@ def whoami() -> None:
 @click.option("--project", "project", required=True, help="Project name or id")
 @click.option("--task", required=True, help="Task description")
 @click.option("--note", default=None, help="Optional note")
-def start(project: str, task: str, note: str | None) -> None:
+@click.option(
+    "--category", "-c",
+    type=click.Choice(CATEGORIES),
+    default="other",
+    show_default=True,
+    help="Category of work",
+)
+@click.option(
+    "--estimate", "-e", "estimate",
+    type=click.IntRange(min=0),
+    default=None,
+    help="Estimated minutes for this session",
+)
+def start(
+    project: str, task: str, note: str | None,
+    category: str, estimate: int | None,
+) -> None:
     project_id = _resolve_project_id(project)
-    payload = {"task": task}
+    payload: dict = {"task": task, "category": category}
     if note:
         payload["note"] = note
+    if estimate is not None:
+        payload["estimated_minutes"] = estimate
     entry = _request("POST", f"/api/projects/{project_id}/entries/start", json=payload)
     click.echo(f"started #{entry['id']} · {entry['task']} @ {entry['start_time']}")
 
@@ -167,17 +190,34 @@ def stop(entry_id: int | None, note: str | None) -> None:
 @click.option("--start", "start_", required=True, help="Start datetime")
 @click.option("--end", "end_", required=True, help="End datetime")
 @click.option("--note", default=None, help="Optional note")
+@click.option(
+    "--category", "-c",
+    type=click.Choice(CATEGORIES),
+    default="other",
+    show_default=True,
+    help="Category of work",
+)
+@click.option(
+    "--estimate", "-e", "estimate",
+    type=click.IntRange(min=0),
+    default=None,
+    help="Estimated minutes for this entry",
+)
 def log(
-    project: str, task: str, start_: str, end_: str, note: str | None
+    project: str, task: str, start_: str, end_: str, note: str | None,
+    category: str, estimate: int | None,
 ) -> None:
     project_id = _resolve_project_id(project)
-    payload = {
+    payload: dict = {
         "task": task,
         "start_time": _parse_datetime(start_),
         "end_time": _parse_datetime(end_),
+        "category": category,
     }
     if note:
         payload["note"] = note
+    if estimate is not None:
+        payload["estimated_minutes"] = estimate
     entry = _request("POST", f"/api/projects/{project_id}/entries", json=payload)
     click.echo(
         f"logged #{entry['id']} · {entry['task']} · {_fmt_minutes(entry['duration'])}"

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import secrets
-import warnings
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
@@ -79,11 +78,10 @@ def make_entry(
     Requires tz-aware datetimes when `start` / `end` are provided; naive inputs
     raise ValueError. Stored as naive UTC to match the existing model schema.
 
-    `category` and `estimated_minutes` are accepted for forward-compatibility
-    with Block 1; until that migration lands the columns do not exist, so the
-    factory drops them with a warning rather than passing them to the ORM.
+    `category` is persisted as a string; validation happens at the ORM/DB
+    level via the TimeEntryCategory enum. `estimated_minutes` is optional.
     """
-    from app.models import TimeEntry
+    from app.models import TimeEntry, TimeEntryCategory
 
     if start is None:
         start = datetime.now(timezone.utc)
@@ -93,11 +91,7 @@ def make_entry(
     start_utc = _to_naive_utc(start)
     end_utc = _to_naive_utc(end) if end is not None else None
 
-    if category != "other" or estimated_minutes is not None:
-        warnings.warn(
-            "category/estimated_minutes ignored until Block 1 migration lands",
-            stacklevel=2,
-        )
+    cat = category if isinstance(category, TimeEntryCategory) else TimeEntryCategory(category)
 
     entry = TimeEntry(
         user_id=user.id,
@@ -106,6 +100,8 @@ def make_entry(
         note=note,
         start_time=start_utc,
         end_time=end_utc,
+        category=cat,
+        estimated_minutes=estimated_minutes,
     )
     db.add(entry)
     db.commit()
