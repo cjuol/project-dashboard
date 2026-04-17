@@ -152,3 +152,39 @@ def test_estimation_endpoint_unauthenticated_is_rejected(db):
         assert resp.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+def test_patterns_endpoint_happy_path(client, auth_user, db):
+    project = make_project(db, auth_user, name="alpha")
+    start = datetime.now(timezone.utc) - timedelta(days=2)
+    make_entry(db, project, auth_user, start=start, end=start + timedelta(minutes=60))
+
+    resp = client.get(
+        "/api/kpis/patterns",
+        params={
+            "from": (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),
+            "to": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert isinstance(body["heatmap"], list)
+    assert body["days_worked_last_30d"] >= 1
+    assert "longest_streak_days" in body
+    assert "current_streak_days" in body
+
+
+def test_patterns_endpoint_unauthenticated_is_rejected(db):
+    from app.database import get_db as real_get_db
+    from app.main import app
+
+    def _override_get_db():
+        yield db
+
+    app.dependency_overrides[real_get_db] = _override_get_db
+    c = TestClient(app)
+    try:
+        resp = c.get("/api/kpis/patterns")
+        assert resp.status_code == 401
+    finally:
+        app.dependency_overrides.clear()

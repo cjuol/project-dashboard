@@ -74,3 +74,25 @@ def attribute_minutes_by_local_hour(
         h = ts_local.hour
         result[h] = result.get(h, 0) + 1
     return result
+
+
+def attribute_minutes_by_local_weekday_hour(
+    start_utc_naive: datetime,
+    end_utc_naive: datetime,
+    tz: ZoneInfo,
+) -> dict[tuple[int, int], int]:
+    """Split minutes into (weekday, hour) buckets. weekday: 0=Mon, 6=Sun (ISO).
+
+    Same per-minute strategy as `attribute_minutes_by_local_hour` —
+    DST-correct by construction.
+    """
+    total_minutes = int((end_utc_naive - start_utc_naive).total_seconds() // 60)
+    if total_minutes <= 0:
+        return {}
+    result: dict[tuple[int, int], int] = {}
+    base = start_utc_naive.replace(tzinfo=timezone.utc)
+    for i in range(total_minutes):
+        ts_local = (base + timedelta(minutes=i)).astimezone(tz)
+        key = (ts_local.weekday(), ts_local.hour)
+        result[key] = result.get(key, 0) + 1
+    return result

@@ -8,10 +8,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.kpis.calculators.estimation import estimation as estimation_calc
+from app.kpis.calculators.patterns import patterns as patterns_calc
 from app.kpis.calculators.productivity import productivity as productivity_calc
 from app.kpis.calculators.projects_health import projects_health as projects_health_calc
 from app.kpis.schemas import (
     EstimationResponse,
+    PatternsResponse,
     ProductivityResponse,
     ProjectHealthItem,
 )
@@ -79,6 +81,25 @@ def get_estimation(
 ) -> EstimationResponse:
     from_naive, to_naive = _normalize_range(from_ts, to_ts)
     return estimation_calc(
+        db,
+        user_id=user_id,
+        project_id=project_id,
+        from_utc_naive=from_naive,
+        to_utc_naive=to_naive,
+        tz=_resolve_tz(),
+    )
+
+
+def get_patterns(
+    db: Session,
+    *,
+    user_id: int,
+    project_id: int | None,
+    from_ts: datetime | None,
+    to_ts: datetime | None,
+) -> PatternsResponse:
+    from_naive, to_naive = _normalize_range(from_ts, to_ts)
+    return patterns_calc(
         db,
         user_id=user_id,
         project_id=project_id,

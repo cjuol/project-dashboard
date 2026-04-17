@@ -142,3 +142,45 @@ def fetch_latest_start_per_project(
     )
     rows = db.execute(text(sql), {"user_id": user_id}).fetchall()
     return {r[0]: _as_datetime(r[1]) for r in rows if r[1] is not None}
+
+
+def fetch_all_entry_starts(db: Session, *, user_id: int) -> list[datetime]:
+    """Return all start_time values for this user, unfiltered by range.
+
+    Used by streak calculators which must consider the full history."""
+    rows = db.execute(
+        text("SELECT start_time FROM time_entries WHERE user_id = :uid"),
+        {"uid": user_id},
+    ).fetchall()
+    return [_as_datetime(r[0]) for r in rows]
+
+
+def fetch_completed_with_project_name(
+    db: Session,
+    *,
+    user_id: int,
+    project_id: int | None,
+    from_utc_naive: datetime,
+    to_utc_naive: datetime,
+) -> list[tuple[str, datetime, datetime]]:
+    """Return (project_name, start_time, end_time) for completed entries in
+    [from, to). Used by patterns for median-gap per project."""
+    sql = (
+        "SELECT p.name, te.start_time, te.end_time "
+        "FROM time_entries te "
+        "JOIN projects p ON p.id = te.project_id "
+        "WHERE te.user_id = :user_id "
+        "  AND te.end_time IS NOT NULL "
+        "  AND te.start_time >= :from_ts "
+        "  AND te.start_time < :to_ts"
+    )
+    params: dict = {
+        "user_id": user_id,
+        "from_ts": from_utc_naive.isoformat(sep=" "),
+        "to_ts": to_utc_naive.isoformat(sep=" "),
+    }
+    if project_id is not None:
+        sql += " AND te.project_id = :project_id"
+        params["project_id"] = project_id
+    rows = db.execute(text(sql), params).fetchall()
+    return [(r[0], _as_datetime(r[1]), _as_datetime(r[2])) for r in rows]

@@ -64,3 +64,18 @@ class EstimationResponse(BaseModel):
     avg_minutes_by_category: dict[str, float]
     top_5_expensive_tasks: list[TopTaskItem]
     estimation_accuracy: EstimationAccuracy
+
+
+class HeatmapCell(BaseModel):
+    day_of_week: int  # 0=Monday, 6=Sunday (ISO)
+    hour: int
+    minutes: int
+
+
+class PatternsResponse(BaseModel):
+    heatmap: list[HeatmapCell]
+    days_worked_last_30d: int
+    days_not_worked_last_30d: int
+    median_gap_between_sessions_hours: dict[str, float]
+    longest_streak_days: int
+    current_streak_days: int
