@@ -1,0 +1,59 @@
+"""Raw SQL helpers for KPI calculators.
+
+SQL-first for heavy aggregations; ORM for simple CRUD elsewhere. Heavy
+aggregations that involve TZ semantics (hour/day bucketing, streaks, gaps)
+are deliberately NOT done in SQL — see ADR-01. Python-side bucketing via
+`app.kpis.time_local` is the canonical path.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+
+def _as_datetime(value) -> datetime:
+    """Coerce SQLite's raw text columns back to datetime.
+
+    Python 3.12+ deprecated sqlite3's default datetime adapter/converter, so
+    raw SELECT via SQLAlchemy's text() returns strings. The ORM layer handles
+    this via declared column types, but we're bypassing it for aggregation
+    queries — parse manually here.
+    """
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        return datetime.fromisoformat(value)
+    raise TypeError(f"expected datetime or str, got {type(value).__name__}")
+
+
+def fetch_completed_entries_in_range(
+    db: Session,
+    *,
+    user_id: int,
+    project_id: int | None,
+    from_utc_naive: datetime,
+    to_utc_naive: datetime,
+) -> list[tuple[int, datetime, datetime]]:
+    """Return (project_id, start_time, end_time) tuples for entries whose
+    start_time ∈ [from_utc_naive, to_utc_naive). Skips active (end_time IS NULL)
+    sessions — downstream calculators cannot reason about unfinished work."""
+    sql = (
+        "SELECT project_id, start_time, end_time "
+        "FROM time_entries "
+        "WHERE user_id = :user_id "
+        "  AND end_time IS NOT NULL "
+        "  AND start_time >= :from_ts "
+        "  AND start_time < :to_ts"
+    )
+    params: dict = {
+        "user_id": user_id,
+        "from_ts": from_utc_naive.isoformat(sep=" "),
+        "to_ts": to_utc_naive.isoformat(sep=" "),
+    }
+    if project_id is not None:
+        sql += " AND project_id = :project_id"
+        params["project_id"] = project_id
+    rows = db.execute(text(sql), params).fetchall()
+    return [(r[0], _as_datetime(r[1]), _as_datetime(r[2])) for r in rows]
