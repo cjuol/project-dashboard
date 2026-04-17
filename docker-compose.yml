@@ -8,4 +8,5 @@ services:
       - ./data:/app/data
     environment:
       - DATABASE_URL=sqlite:////app/data/dashboard.db
+      - DASHBOARD_TZ=Europe/Madrid
     restart: unless-stopped

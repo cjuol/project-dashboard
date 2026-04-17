@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth import require_user_api
 from app.database import get_db
 from app.models import Project, TimeEntry, User
+from app.time_utils import day_bounds
 from app.schemas import (
     DailyBreakdown,
     OverviewStats,
@@ -280,9 +281,7 @@ def overview_stats(
     user: User = Depends(require_user_api),
 ):
     now = _now()
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    week_start = today_start - timedelta(days=today_start.weekday())
-    month_start = today_start.replace(day=1)
+    today_start, week_start, month_start = day_bounds(now)
 
     pq = db.query(Project)
     eq = db.query(TimeEntry)

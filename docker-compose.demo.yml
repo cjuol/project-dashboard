@@ -13,4 +13,5 @@ services:
       - DEMO_MODE=1
       - DEMO_USERNAME=demo
       - DEMO_PASSWORD=demo1234
+      - DASHBOARD_TZ=Europe/Madrid
     restart: unless-stopped
