@@ -14,3 +14,4 @@ data-demo/
 .idea/
 .vscode/
 .claude/
+.tasks-log.csv
