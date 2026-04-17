@@ -70,3 +70,20 @@ python -m venv .venv
 ## Sincronización con este README
 
 Al arrancar, la app lee este archivo y actualiza el proyecto cuyo `name` coincide con el `Slug` indicado arriba, copiando `Stack` y la descripción (primer párrafo) a la BBDD. El slug es la clave estable — no se renombra automáticamente.
+
+## Tests
+
+Suite pytest local (in-memory SQLite, sin side effects de disco). Deps de desarrollo en `requirements-dev.txt` — no se incluyen en `requirements.txt` ni en la imagen Docker.
+
+```bash
+./.venv/bin/pip install -r requirements-dev.txt
+./.venv/bin/pytest tests/ -v --durations=0
+```
+
+Con cobertura scoped al módulo KPIs (`app/kpis/`):
+
+```bash
+./.venv/bin/pytest tests/ --cov=app.kpis --cov-report=term-missing
+```
+
+Hasta que Block 1 cree `app/kpis/`, la cobertura reportará *"module not imported"* — esperado.
