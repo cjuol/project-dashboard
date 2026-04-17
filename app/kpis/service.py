@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.kpis.calculators.productivity import productivity as productivity_calc
-from app.kpis.schemas import ProductivityResponse
+from app.kpis.calculators.projects_health import projects_health as projects_health_calc
+from app.kpis.schemas import ProductivityResponse, ProjectHealthItem
 
 
 def _resolve_tz() -> ZoneInfo:
@@ -57,3 +58,7 @@ def get_productivity(
         to_utc_naive=to_naive,
         tz=_resolve_tz(),
     )
+
+
+def get_projects_health(db: Session, *, user_id: int) -> list[ProjectHealthItem]:
+    return projects_health_calc(db, user_id=user_id, tz=_resolve_tz())

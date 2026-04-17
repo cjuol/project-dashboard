@@ -57,3 +57,50 @@ def fetch_completed_entries_in_range(
         params["project_id"] = project_id
     rows = db.execute(text(sql), params).fetchall()
     return [(r[0], _as_datetime(r[1]), _as_datetime(r[2])) for r in rows]
+
+
+def fetch_entry_starts_in_range(
+    db: Session,
+    *,
+    user_id: int,
+    project_id: int | None,
+    from_utc_naive: datetime,
+    to_utc_naive: datetime,
+) -> list[tuple[int, datetime, str]]:
+    """Return (project_id, start_time, task) for ALL entries (active or not)
+    in [from, to). Used for consistency/day-bucket calculations that must
+    count a day as active even before the session closes."""
+    sql = (
+        "SELECT project_id, start_time, task "
+        "FROM time_entries "
+        "WHERE user_id = :user_id "
+        "  AND start_time >= :from_ts "
+        "  AND start_time < :to_ts"
+    )
+    params: dict = {
+        "user_id": user_id,
+        "from_ts": from_utc_naive.isoformat(sep=" "),
+        "to_ts": to_utc_naive.isoformat(sep=" "),
+    }
+    if project_id is not None:
+        sql += " AND project_id = :project_id"
+        params["project_id"] = project_id
+    rows = db.execute(text(sql), params).fetchall()
+    return [(r[0], _as_datetime(r[1]), r[2]) for r in rows]
+
+
+def fetch_latest_start_per_project(
+    db: Session, *, user_id: int,
+) -> dict[int, datetime]:
+    """Return {project_id: latest start_time} across ALL entries for `user_id`.
+
+    Includes projects whose last activity is outside the 30-day window —
+    essential for days_since_last_activity + stale status detection."""
+    sql = (
+        "SELECT project_id, MAX(start_time) "
+        "FROM time_entries "
+        "WHERE user_id = :user_id "
+        "GROUP BY project_id"
+    )
+    rows = db.execute(text(sql), {"user_id": user_id}).fetchall()
+    return {r[0]: _as_datetime(r[1]) for r in rows if r[1] is not None}

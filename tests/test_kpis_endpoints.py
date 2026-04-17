@@ -78,3 +78,35 @@ def test_productivity_endpoint_unauthenticated_is_rejected(db):
         assert resp.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+def test_projects_health_endpoint_happy_path(client, auth_user, db):
+    p = make_project(db, auth_user, name="alpha")
+    start = datetime.now(timezone.utc) - timedelta(days=2)
+    make_entry(db, p, auth_user, start=start, end=start + timedelta(minutes=60))
+
+    resp = client.get("/api/kpis/projects-health")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert isinstance(body, list)
+    assert len(body) == 1
+    assert body[0]["project_name"] == "alpha"
+    assert body[0]["status"] == "active"
+    assert body[0]["total_minutes_last_30d"] == 60
+    assert body[0]["percentage_of_total_last_30d"] == 1.0
+
+
+def test_projects_health_endpoint_unauthenticated_is_rejected(db):
+    from app.database import get_db as real_get_db
+    from app.main import app
+
+    def _override_get_db():
+        yield db
+
+    app.dependency_overrides[real_get_db] = _override_get_db
+    c = TestClient(app)
+    try:
+        resp = c.get("/api/kpis/projects-health")
+        assert resp.status_code == 401
+    finally:
+        app.dependency_overrides.clear()
