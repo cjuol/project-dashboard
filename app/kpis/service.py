@@ -7,9 +7,14 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.kpis.calculators.estimation import estimation as estimation_calc
 from app.kpis.calculators.productivity import productivity as productivity_calc
 from app.kpis.calculators.projects_health import projects_health as projects_health_calc
-from app.kpis.schemas import ProductivityResponse, ProjectHealthItem
+from app.kpis.schemas import (
+    EstimationResponse,
+    ProductivityResponse,
+    ProjectHealthItem,
+)
 
 
 def _resolve_tz() -> ZoneInfo:
@@ -62,3 +67,22 @@ def get_productivity(
 
 def get_projects_health(db: Session, *, user_id: int) -> list[ProjectHealthItem]:
     return projects_health_calc(db, user_id=user_id, tz=_resolve_tz())
+
+
+def get_estimation(
+    db: Session,
+    *,
+    user_id: int,
+    project_id: int | None,
+    from_ts: datetime | None,
+    to_ts: datetime | None,
+) -> EstimationResponse:
+    from_naive, to_naive = _normalize_range(from_ts, to_ts)
+    return estimation_calc(
+        db,
+        user_id=user_id,
+        project_id=project_id,
+        from_utc_naive=from_naive,
+        to_utc_naive=to_naive,
+        tz=_resolve_tz(),
+    )

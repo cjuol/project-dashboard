@@ -89,6 +89,44 @@ def fetch_entry_starts_in_range(
     return [(r[0], _as_datetime(r[1]), r[2]) for r in rows]
 
 
+def fetch_completed_entries_rich(
+    db: Session,
+    *,
+    user_id: int,
+    project_id: int | None,
+    from_utc_naive: datetime,
+    to_utc_naive: datetime,
+) -> list[tuple[int, str, str, str, int, int | None]]:
+    """Return (project_id, project_name, task, category, duration_min, estimated_minutes)
+    for completed entries in [from, to). Joins projects for the name."""
+    sql = (
+        "SELECT te.project_id, p.name, te.task, te.category, "
+        "       te.start_time, te.end_time, te.estimated_minutes "
+        "FROM time_entries te "
+        "JOIN projects p ON p.id = te.project_id "
+        "WHERE te.user_id = :user_id "
+        "  AND te.end_time IS NOT NULL "
+        "  AND te.start_time >= :from_ts "
+        "  AND te.start_time < :to_ts"
+    )
+    params: dict = {
+        "user_id": user_id,
+        "from_ts": from_utc_naive.isoformat(sep=" "),
+        "to_ts": to_utc_naive.isoformat(sep=" "),
+    }
+    if project_id is not None:
+        sql += " AND te.project_id = :project_id"
+        params["project_id"] = project_id
+    rows = db.execute(text(sql), params).fetchall()
+    out: list[tuple[int, str, str, str, int, int | None]] = []
+    for r in rows:
+        start_dt = _as_datetime(r[4])
+        end_dt = _as_datetime(r[5])
+        duration_min = int((end_dt - start_dt).total_seconds() // 60)
+        out.append((r[0], r[1], r[2], r[3], duration_min, r[6]))
+    return out
+
+
 def fetch_latest_start_per_project(
     db: Session, *, user_id: int,
 ) -> dict[int, datetime]:

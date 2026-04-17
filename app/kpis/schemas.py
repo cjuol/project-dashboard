@@ -46,3 +46,21 @@ class ProjectHealthItem(BaseModel):
     consistency_last_7d: int
     consistency_last_30d: int
     status: ProjectHealthStatus
+
+
+class TopTaskItem(BaseModel):
+    task: str
+    total_minutes: int
+    project_name: str
+
+
+class EstimationAccuracy(BaseModel):
+    entries_with_estimation: int
+    avg_deviation_percent: float | None
+    by_category: dict[str, float]
+
+
+class EstimationResponse(BaseModel):
+    avg_minutes_by_category: dict[str, float]
+    top_5_expensive_tasks: list[TopTaskItem]
+    estimation_accuracy: EstimationAccuracy

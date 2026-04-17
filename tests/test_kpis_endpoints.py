@@ -110,3 +110,45 @@ def test_projects_health_endpoint_unauthenticated_is_rejected(db):
         assert resp.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+def test_estimation_endpoint_happy_path(client, auth_user, db):
+    project = make_project(db, auth_user, name="alpha")
+    start = datetime.now(timezone.utc) - timedelta(days=2)
+    make_entry(
+        db, project, auth_user, task="build api",
+        start=start, end=start + timedelta(minutes=90),
+        category="backend", estimated_minutes=60,
+    )
+
+    resp = client.get(
+        "/api/kpis/estimation",
+        params={
+            "from": (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(),
+            "to": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["avg_minutes_by_category"] == {"backend": 90.0}
+    assert len(body["top_5_expensive_tasks"]) == 1
+    assert body["top_5_expensive_tasks"][0]["task"] == "build api"
+    assert body["top_5_expensive_tasks"][0]["project_name"] == "alpha"
+    assert body["estimation_accuracy"]["entries_with_estimation"] == 1
+    assert body["estimation_accuracy"]["avg_deviation_percent"] == 50.0
+
+
+def test_estimation_endpoint_unauthenticated_is_rejected(db):
+    from app.database import get_db as real_get_db
+    from app.main import app
+
+    def _override_get_db():
+        yield db
+
+    app.dependency_overrides[real_get_db] = _override_get_db
+    c = TestClient(app)
+    try:
+        resp = c.get("/api/kpis/estimation")
+        assert resp.status_code == 401
+    finally:
+        app.dependency_overrides.clear()
