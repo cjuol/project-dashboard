@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
@@ -35,7 +36,7 @@ app.add_middleware(
     session_cookie="dashboard_session",
     max_age=60 * 60 * 24 * 30,
     same_site="lax",
-    https_only=False,
+    https_only=os.getenv("SESSION_HTTPS_ONLY", "0") == "1",
 )
 
 app.include_router(auth.router)
