@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth import require_user_api
 from app.database import get_db
 from app.models import Project, TimeEntry, User
-from app.time_utils import day_bounds
+from app.time_utils import day_bounds, minutes_by_local_date, overlap_minutes
 from app.schemas import (
     DailyBreakdown,
     OverviewStats,
@@ -230,7 +230,7 @@ def project_stats(
 ):
     _get_owned_project_or_404(db, project_id, user)
     now = _now()
-    week_start = now - timedelta(days=7)
+    _, week_start, _ = day_bounds(now)
 
     q = db.query(TimeEntry).filter(TimeEntry.project_id == project_id)
     if not user.is_admin:
@@ -245,12 +245,12 @@ def project_stats(
     for entry in entries:
         minutes = _entry_minutes(entry, now)
         total += minutes
-        if entry.start_time >= week_start:
-            week += minutes
+        week += overlap_minutes(entry.start_time, entry.end_time, week_start, now)
         by_task[entry.task][0] += minutes
         by_task[entry.task][1] += 1
-        day_key = entry.start_time.date().isoformat()
-        by_day[day_key] += minutes
+        end = entry.end_time or now
+        for day, mins in minutes_by_local_date(entry.start_time, end).items():
+            by_day[day.isoformat()] += mins
 
     top_tasks = sorted(
         (
@@ -302,12 +302,9 @@ def overview_stats(
     for entry in entries:
         minutes = _entry_minutes(entry, now)
         per_project_total[entry.project_id] += minutes
-        if entry.start_time >= today_start:
-            today += minutes
-        if entry.start_time >= week_start:
-            week += minutes
-        if entry.start_time >= month_start:
-            month += minutes
+        today += overlap_minutes(entry.start_time, entry.end_time, today_start, now)
+        week += overlap_minutes(entry.start_time, entry.end_time, week_start, now)
+        month += overlap_minutes(entry.start_time, entry.end_time, month_start, now)
         last = per_project_last.get(entry.project_id)
         ref = entry.end_time or entry.start_time
         if last is None or ref > last:
