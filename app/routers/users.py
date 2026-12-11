@@ -46,6 +46,17 @@ def require_admin(user: User = Depends(require_user_api)) -> User:
     return user
 
 
+def _validated_password(password: str | None) -> str:
+    """Return the provided password (enforced >=8 chars) or a generated one.
+
+    An empty/None password falls back to ``new_password()``, consistent with
+    the admin CLI. Explicit short passwords are rejected to match
+    ``change_password``."""
+    if password and len(password) < 8:
+        raise HTTPException(status_code=400, detail="password must be at least 8 characters")
+    return password or new_password()
+
+
 @router.get("", response_model=list[UserRead])
 def list_users(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     return db.query(User).order_by(User.id).all()
@@ -57,7 +68,7 @@ def create_user(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    pwd = payload.password or new_password()
+    pwd = _validated_password(payload.password)
     user = User(
         username=payload.username,
         email=payload.email,
@@ -112,7 +123,7 @@ def reset_password(
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=404, detail="User not found")
-    pwd = payload.password or new_password()
+    pwd = _validated_password(payload.password)
     target.password_hash = hash_password(pwd)
     db.commit()
     db.refresh(target)
