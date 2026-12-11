@@ -104,3 +104,9 @@ def run_migrations(engine: Engine, db: Session) -> None:
     summary = migrate_kpis_fields(engine)
     if summary:
         print_summary(summary)
+
+    # Project names are unique per-user, not globally.
+    from scripts.migrate_project_name_unique import migrate as migrate_name_unique
+
+    if migrate_name_unique(engine):
+        print("migrate_project_name_unique: applied")
