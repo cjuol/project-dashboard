@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
-from sqlalchemy import select
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Project, TimeEntry, User
-from app.time_utils import day_bounds
+from app.time_utils import day_bounds, overlap_minutes
 
 router = APIRouter(tags=["views"])
 
@@ -109,13 +109,11 @@ def dashboard(
     for entry in entries:
         minutes = _entry_minutes(entry, now)
         per_project_total[entry.project_id] += minutes
-        if entry.start_time >= today_start:
-            today += minutes
-        if entry.start_time >= week_start:
-            week += minutes
-            per_project_week[entry.project_id] += minutes
-        if entry.start_time >= month_start:
-            month += minutes
+        today += overlap_minutes(entry.start_time, entry.end_time, today_start, now)
+        week_min = overlap_minutes(entry.start_time, entry.end_time, week_start, now)
+        week += week_min
+        per_project_week[entry.project_id] += week_min
+        month += overlap_minutes(entry.start_time, entry.end_time, month_start, now)
         ref = entry.end_time or entry.start_time
         last = per_project_last.get(entry.project_id)
         if last is None or ref > last:
@@ -217,7 +215,7 @@ def project_detail(
         raise HTTPException(status_code=404, detail="Project not found")
 
     now = _now()
-    week_start = now - timedelta(days=7)
+    _, week_start, _ = day_bounds(now)
     eq = db.query(TimeEntry).filter(TimeEntry.project_id == project_id)
     if not user.is_admin:
         eq = eq.filter(TimeEntry.user_id == user.id)
@@ -229,8 +227,7 @@ def project_detail(
     for entry in entries:
         minutes = _entry_minutes(entry, now)
         total += minutes
-        if entry.start_time >= week_start:
-            week += minutes
+        week += overlap_minutes(entry.start_time, entry.end_time, week_start, now)
         by_task[entry.task] += minutes
         entry_rows.append(
             {
@@ -318,14 +315,16 @@ def admin_users_page(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=403, detail="Admin only")
 
     rows = db.query(User).order_by(User.id).all()
-    project_counts: dict[int, int] = defaultdict(int)
-    entry_counts: dict[int, int] = defaultdict(int)
-    for pid, uid in db.query(Project.id, Project.user_id).all():
-        project_counts[uid] += 1
-    for uid, count in (
-        db.query(TimeEntry.user_id, TimeEntry.id).all()
-    ):
-        entry_counts[uid] += 1
+    project_counts = dict(
+        db.query(Project.user_id, func.count(Project.id))
+        .group_by(Project.user_id)
+        .all()
+    )
+    entry_counts = dict(
+        db.query(TimeEntry.user_id, func.count(TimeEntry.id))
+        .group_by(TimeEntry.user_id)
+        .all()
+    )
 
     users_view = [
         {
