@@ -66,7 +66,10 @@ def get_session_secret() -> str:
 def get_current_user(request: Request, db: Session) -> User | None:
     uid = request.session.get("user_id") if hasattr(request, "session") else None
     if uid:
-        user = db.get(User, int(uid))
+        try:
+            user = db.get(User, int(uid))
+        except (TypeError, ValueError):
+            user = None
         if user is not None:
             return user
     token = request.headers.get("X-API-Token")
