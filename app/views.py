@@ -65,7 +65,7 @@ def _sidebar_projects(db: Session, user: User, active_project_id: int | None = N
     q = db.query(Project)
     if not user.is_admin:
         q = q.filter(Project.user_id == user.id)
-    items = q.order_by(Project.updated_at.desc()).limit(50).all()
+    items = q.order_by(Project.updated_at.desc()).all()
     return [
         {
             "id": p.id,
