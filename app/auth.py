@@ -201,6 +201,8 @@ def rotate_token(request: Request, db: Session = Depends(get_db)):
 
 CSV_HEADER = ["project", "task", "start", "end", "note"]
 
+MAX_IMPORT_ROWS = 5000
+
 
 def _parse_csv_datetime(value: str) -> datetime:
     v = (value or "").strip()
@@ -304,11 +306,24 @@ async def import_entries_csv(
         )
 
     project_cache: dict[str, Project | None] = {}
+    # Preload existing (project_id, start_time) keys once so dedup is a single
+    # query instead of one per row (N+1).
+    existing_keys: set[tuple[int, datetime]] = {
+        (pid, st)
+        for pid, st in db.query(TimeEntry.project_id, TimeEntry.start_time)
+        .filter(TimeEntry.user_id == user.id)
+        .all()
+    }
     inserted = 0
     skipped_dup = 0
     errors: list[str] = []
+    truncated = False
 
     for idx, row in enumerate(reader, start=2):
+        if idx > MAX_IMPORT_ROWS + 1:
+            truncated = True
+            break
+
         project_name = (row.get("project") or "").strip()
         task = (row.get("task") or "").strip()
         start_raw = (row.get("start") or "").strip()
@@ -339,16 +354,8 @@ async def import_entries_csv(
             errors.append(f"fila {idx}: end < start")
             continue
 
-        dup = (
-            db.query(TimeEntry.id)
-            .filter(
-                TimeEntry.user_id == user.id,
-                TimeEntry.project_id == project.id,
-                TimeEntry.start_time == start_dt,
-            )
-            .first()
-        )
-        if dup is not None:
+        key = (project.id, start_dt)
+        if key in existing_keys:
             skipped_dup += 1
             continue
 
@@ -362,8 +369,11 @@ async def import_entries_csv(
                 end_time=end_dt,
             )
         )
+        existing_keys.add(key)
         inserted += 1
 
+    if truncated:
+        errors.append(f"Import limitado a {MAX_IMPORT_ROWS} filas; el resto fue ignorado.")
     if inserted:
         db.commit()
 
@@ -374,6 +384,8 @@ async def import_entries_csv(
         "error_count": len(errors),
     }
     message = f"Importadas {inserted} · duplicadas {skipped_dup} · errores {len(errors)}"
+    if truncated:
+        message += f" (limitado a {MAX_IMPORT_ROWS} filas)"
     return templates.TemplateResponse(
         request,
         "profile.html",
